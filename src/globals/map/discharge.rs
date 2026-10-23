@@ -1,11 +1,14 @@
-struct Discharge {
+use crate::globals::map::coordinate::Coordinate;
+
+#[derive(Debug)]
+pub struct Discharge {
     // is always 4x2
     id: i32,
-    bl_coords: i32,
+    bl_coords: Coordinate,
 }
 
 impl Discharge {
-    fn new(id: i32, bl_coords: i32) -> Self {
+    pub fn new(id: i32, bl_coords: Coordinate) -> Self {
         Discharge { id, bl_coords }
     }
 }

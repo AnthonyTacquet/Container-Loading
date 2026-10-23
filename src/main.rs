@@ -5,9 +5,16 @@ mod logic;
 use data::reader::Reader;
 
 fn main() -> std::io::Result<()> {
-    let reader = Reader::new();
+    let mut reader = Reader::new();
 
-    reader.read_file("resources/toy.txt")?;
+    &mut reader.read_file("resources/toy.txt")?;
+
+    let map = reader.get_map();
+    let cranes = map.get_cranes();
+
+    for i in cranes.iter() {
+        println!("{:?}", i);
+    }
 
     Ok(())
 }
