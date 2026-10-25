@@ -1,3 +1,4 @@
+use crate::globals::demands::demand::Demand;
 use crate::globals::map::dispatch::Dispatch;
 use crate::globals::map::storage::StorageUnit;
 use crate::globals::map::carrier::Carrier;
@@ -9,14 +10,15 @@ pub struct Map{
     cranes: Vec<Dispatch>,
     storages: Vec<StorageUnit>,
     carriers: Vec<Carrier>,
+    demands: Vec<Demand>,
 }
 
 impl Map{
     pub fn new() -> Map {
-        Map{ length: 0, width: 0, cranes: Vec::new(), storages: Vec::new(), carriers: Vec::new() }
+        Map{ length: 0, width: 0, cranes: Vec::new(), storages: Vec::new(), carriers: Vec::new(), demands: Vec::new() }
     }
     pub fn with_size(length: i32, width: i32) -> Map{
-        Map{ length, width, cranes: Vec::new(), storages: Vec::new(), carriers: Vec::new() }
+        Map{ length, width, cranes: Vec::new(), storages: Vec::new(), carriers: Vec::new(), demands: Vec::new() }
     }
 
     pub fn set_size(&mut self, length: i32, width: i32){
@@ -50,5 +52,13 @@ impl Map{
 
     pub fn get_carriers(&self) -> &Vec<Carrier>{
         &self.carriers
+    }
+
+    pub fn set_demands(&mut self, demands: Vec<Demand>){
+        self.demands = demands;
+    }
+
+    pub fn get_demands(&self) -> &Vec<Demand>{
+        &self.demands
     }
 }

@@ -5,6 +5,9 @@ use crate::globals::map::discharge::Discharge;
 use crate::globals::map::dispatch::Dispatch;
 use crate::globals::map::map::Map;
 use crate::globals::map::storage::StorageUnit;
+use crate::globals::demands::demand::Demand;
+use crate::globals::demands::ship::Ship;
+use crate::globals::demands::operation::Operation;
 
 pub struct Parser {}
 
@@ -99,6 +102,86 @@ impl Parser {
 
             storage.add(unit)?;
         }
+
+        Ok(())
+    }
+
+    fn ship_section(ship: &mut Ship, input: &[String]) -> Result<(), String> {
+        let mut operations: Vec<Operation> = Vec::new();
+
+        for i in 0..input.len() {
+            let operation: Vec<&str> = input[i]
+                .split_whitespace()
+                .collect();
+
+            let param = operation[1..]
+                .iter()
+                .map(|x| x.parse::<i32>().unwrap())
+                .collect::<Vec<i32>>();
+
+            if operation[0] == "load" {
+                let op = Operation::Load {
+                    discharge_id: param[0],
+                    container_id: param[1]
+                };
+
+                operations.push(op);
+            } else if operation[0] == "unload" {
+                let op = Operation::Unload {
+                    discharge_id: param[0],
+                    container_id: param[1],
+                    storage_id: param[2]
+                };
+
+                operations.push(op);
+            }
+        }
+
+        ship.set_operations(operations);
+
+        Ok(())
+    }
+
+    pub fn demand_section(map: &mut Map, input: &[String]) -> Result<(), String> {
+        let mut demands: Vec<Demand> = Vec::new();
+
+        for i in 0..input.len() {
+            // Find start of demand crane section
+            if (input[i].starts_with("demand crane")) {
+                let split: Vec<&str> = input[i]
+                    .split_whitespace()
+                    .collect();
+
+                let id = split[2].parse::<i32>().unwrap();
+
+                let split_ship: Vec<i32> = input[i+1]
+                    .split_whitespace()
+                    .map(|x| x.parse::<i32>().unwrap())
+                    .collect();
+
+                let ship_count = split_ship[0];
+                let mut index_ship_zero = i+2;
+
+                let mut demand = Demand::new(id, ship_count);
+
+                for j in 0..ship_count {
+                    let operation_count = input[index_ship_zero + 1].parse::<usize>().unwrap();
+                    let start = index_ship_zero+2;
+                    let end = index_ship_zero + 2 + operation_count;
+
+                    let mut ship = Ship::new(j);
+
+                    Self::ship_section(&mut ship, &input[start..end])?;
+
+                    demand.add_ship(ship);
+                    index_ship_zero = end;
+                }
+
+                demands.push(demand);
+            }
+        }
+
+        map.set_demands(demands);
 
         Ok(())
     }

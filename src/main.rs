@@ -10,7 +10,7 @@ fn main() -> std::io::Result<()> {
     &mut reader.read_file("resources/toy.txt")?;
 
     let map = reader.get_map();
-    let cranes = map.get_cranes();
+    let cranes = map.get_demands();
 
     for i in cranes.iter() {
         println!("{:?}", i);

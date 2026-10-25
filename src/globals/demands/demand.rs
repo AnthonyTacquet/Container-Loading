@@ -1,0 +1,18 @@
+use crate::globals::demands::ship::Ship;
+
+#[derive(Debug)]
+pub struct Demand {
+    id: i32,
+    ship_count: i32,
+    ships: Vec<Ship>,
+}
+
+impl Demand {
+    pub fn new(id: i32, ship_count: i32) -> Self {
+        Demand{id, ship_count, ships: Vec::new()}
+    }
+
+    pub fn add_ship(&mut self, ship: Ship) {
+        self.ships.push(ship);
+    }
+}

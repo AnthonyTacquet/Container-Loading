@@ -60,7 +60,9 @@ impl Reader {
                     Parser::container_section(&mut self.map, Self::vec_splitter(i, &input))?;
                 }
                 "demand section" => {
-                    // Todo: demand section
+                    // The data following the demand section does not contain information about the length of data
+                    Parser::demand_section(&mut self.map, &input[i+2..])?;
+                    break;
                 }
                 _ => {}
             }
