@@ -24,4 +24,8 @@ impl StorageUnit {
     pub fn get_id(&self) -> i32 {
         self.id
     }
+
+    pub fn get_coords(&self) -> &Coordinate {
+        &self.bl_coords
+    }
 }

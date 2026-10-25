@@ -8,4 +8,7 @@ impl Coordinate {
     pub fn new(x: i32, y: i32) -> Self {
         Coordinate { x, y }
     }
+
+    pub fn get_x(&self) -> i32 { self.x }
+    pub fn get_y(&self) -> i32 { self.y }
 }
