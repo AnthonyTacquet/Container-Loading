@@ -1,4 +1,3 @@
-use crate::globals::graph::edge::Edge;
 use crate::globals::map::coordinate::Coordinate;
 
 pub enum NodeType {
@@ -15,7 +14,7 @@ enum NodeState {
 pub struct Node {
     node_id: i32,
     node_type: NodeType,
-    edges: Vec<Edge>,
+    edges: Vec<usize>, // Index in the edges vector in graph
     coords: Coordinate
 }
 
@@ -37,5 +36,9 @@ impl Node {
     }
     pub fn get_coords(&self) -> &Coordinate {
         &self.coords
+    }
+
+    pub fn add_edge(&mut self, edge_index: usize) {
+        self.edges.push(edge_index);
     }
 }

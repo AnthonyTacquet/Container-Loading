@@ -1,6 +1,6 @@
+use crate::logic::graph::edge::Edge;
+use crate::logic::graph::node::Node;
 use std::collections::HashMap;
-use crate::globals::graph::edge::Edge;
-use crate::globals::graph::node::Node;
 
 pub struct Graph {
     nodes: HashMap<i32, Node>,
@@ -22,5 +22,18 @@ impl Graph {
 
     pub fn get_nodes(&self) -> Vec<&Node> {
         self.nodes.values().collect::<Vec<&Node>>()
+    }
+
+    pub fn add_edge(&mut self, edge: Edge) {
+        let edge_id = self.edges.len();
+
+        if let Some(node) = self.nodes.get_mut(&edge.get_source_node_id()) {
+            node.add_edge(edge_id);
+        }
+        if let Some(node) = self.nodes.get_mut(&edge.get_target_node_id()) {
+            node.add_edge(edge_id);
+        }
+
+        self.edges.push(edge);
     }
 }

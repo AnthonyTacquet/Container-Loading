@@ -1,9 +1,9 @@
-use std::collections::HashSet;
-use crate::globals::graph::node::{Node, NodeType};
 use crate::globals::map::coordinate::Coordinate;
 use crate::globals::map::discharge::Discharge;
 use crate::globals::map::map::Map;
 use crate::logic::graph::graph::Graph;
+use crate::logic::graph::node::{Node, NodeType};
+use std::collections::HashSet;
 
 struct GraphBuilder {
     graph: Graph,
@@ -78,11 +78,17 @@ impl GraphBuilder {
 
     fn create_edges(&mut self) {
         let nodes = self.graph.get_nodes();
+        let mut pairs = Vec::new();
 
         // create edges between the storage unit nodes
-        let mut storages: Vec<&&Node> = nodes
+        let storages: Vec<&&Node> = nodes
             .iter()
             .filter(|x| matches!(x.get_type(), &NodeType::Storage {..}))
+            .collect();
+
+        let crossings: Vec<&&Node> = nodes
+            .iter()
+            .filter(|x| matches!(x.get_type(), &NodeType::Crossing {..}))
             .collect();
 
         let mut tabu: Vec<i32> = Vec::new();
@@ -94,19 +100,29 @@ impl GraphBuilder {
                     .filter(|x| storage.get_coords().get_x() == x.get_coords().get_x())
                     .collect();
 
-
+                let mut cross: Vec<&&&Node> = crossings
+                    .iter()
+                    .filter(|x| storage.get_coords().get_x() == x.get_coords().get_x())
+                    .collect();
 
                 row.sort_by(|a, b| b.get_coords().get_y().cmp(&a.get_coords().get_y())); // descending
 
-                for i in row.iter() {
+                // Create all pairs, and add each node to tabu list
+                tabu.push(row[0].get_node_id());
+                for i in 1..row.len() {
                     // add node to tabu list
-                    tabu.push(i.get_node_id());
+                    tabu.push(row[i].get_node_id());
 
-                    // create edges
-                    // Todo: create edges between ordered nodes and for crossing on same x value as well
+                    pairs.push((row[i - 1].get_node_id(), row[i].get_node_id()));
                 }
+
+                // Todo: Last node should be connected to crossing on the same x value
+                // Todo: Fix crossing for all crossings with same x value, now we assume only one crossing per x value
+                pairs.push((row[row.len() - 1].get_node_id(), cross[0].get_node_id()));
             }
         }
+
+        // add the pairs to the graph
 
         // create edge between the lowest storage nodes and the crossing
 
