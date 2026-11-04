@@ -4,6 +4,7 @@ mod logic;
 
 use data::reader::Reader;
 use crate::logic::graph::graph_builder::GraphBuilder;
+use crate::logic::algo::shortest_path::Dijkstra;
 
 fn main() -> std::io::Result<()> {
     let mut reader = Reader::new();
@@ -17,8 +18,9 @@ fn main() -> std::io::Result<()> {
         println!("{:?}", i);
     }
 
-    let graph = GraphBuilder::new(map).build();
-    graph.print();
+    let mut graph = GraphBuilder::new(map).build();
+    let mut spa = Dijkstra::new(&mut graph);
+    spa.solve(0);
 
     Ok(())
 }

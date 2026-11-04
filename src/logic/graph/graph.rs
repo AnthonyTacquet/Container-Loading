@@ -1,16 +1,16 @@
 use crate::logic::graph::edge::Edge;
 use crate::logic::graph::node::Node;
-use std::collections::HashMap;
 
 pub struct Graph {
     next_id: usize,
     nodes: Vec<Node>,
     edges: Vec<Edge>,
+    adjacencies: Vec<Vec<usize>>,
 }
 
 impl Graph {
     pub fn new() -> Graph {
-        Graph { next_id: 0, nodes: Vec::new(), edges: Vec::new() }
+        Graph { next_id: 0, nodes: Vec::new(), edges: Vec::new(), adjacencies: Vec::new() }
     }
 
     pub fn get_new_node_id(&mut self) -> usize {
@@ -27,12 +27,43 @@ impl Graph {
         self.nodes.iter().collect()
     }
 
+    pub fn get_nodes_mut(&mut self) -> Vec<&mut Node> {
+        self.nodes.iter_mut().collect()
+    }
+    
+    pub fn get_node_mut(&mut self, node: usize) -> Option<&mut Node> {
+        self.nodes.get_mut(node)
+    }
+
     pub fn add_edge(&mut self, edge: Edge) {
+        let node1 = edge.get_target_node_id();
+        let node2 = edge.get_source_node_id();
+
+        // Make sure there is a vector
+        while self.adjacencies.get(node1).is_none() || self.adjacencies.get(node2).is_none() {
+            self.adjacencies.push(Vec::new());
+        };
+
+        self.adjacencies.get_mut(node1).unwrap().push(node2);
+        self.adjacencies.get_mut(node2).unwrap().push(node1);
+
         self.edges.push(edge);
     }
 
     pub fn get_edges(&self) -> Vec<&Edge> {
         self.edges.iter().collect()
+    }
+
+    pub fn get_weight(&self, u: usize, v: usize) -> i32 {
+        let edge = self.edges
+            .iter()
+            .find(|e| (e.get_source_node_id() == u && e.get_target_node_id() == v) || (e.get_target_node_id() == u && e.get_source_node_id() == v));
+
+        if edge.is_none() {
+            i32::MAX
+        } else {
+            edge.unwrap().get_weight()
+        }
     }
 
     pub fn print(&self) {

@@ -12,3 +12,9 @@ impl Coordinate {
     pub fn get_x(&self) -> i32 { self.x }
     pub fn get_y(&self) -> i32 { self.y }
 }
+
+impl PartialEq for Coordinate {
+    fn eq(&self, other: &Self) -> bool {
+        self.x == other.x && self.y == other.y
+    }
+}

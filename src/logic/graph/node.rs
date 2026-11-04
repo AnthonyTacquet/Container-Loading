@@ -30,13 +30,15 @@ enum NodeState {
 pub struct Node {
     node_id: usize,
     node_type: NodeType,
-    edges: Vec<usize>, // Index in the edges vector in graph
-    coords: Coordinate
+    coords: Coordinate,
+    // For shortest path
+    distance: i32,
+    pi: Option<usize>,
 }
 
 impl Node {
     pub fn new(node_id: usize, node_type: NodeType, coords: Coordinate) -> Node {
-        Node { node_id, node_type, edges: Vec::new(), coords }
+        Node { node_id, node_type, coords, distance: 0, pi: None }
     }
 
     pub fn get_node_id(&self) -> usize {
@@ -54,7 +56,19 @@ impl Node {
         &self.coords
     }
 
-    pub fn add_edge(&mut self, edge_index: usize) {
-        self.edges.push(edge_index);
+    pub fn get_distance(&self) -> i32 {
+        self.distance
+    }
+
+    pub fn get_pi(&self) -> Option<usize> {
+        self.pi
+    }
+
+    pub fn set_pi(&mut self, pi: Option<usize>) {
+        self.pi = pi;
+    }
+
+    pub fn set_distance(&mut self, distance: i32) {
+        self.distance = distance;
     }
 }

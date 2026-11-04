@@ -4,7 +4,6 @@ use crate::globals::map::map::Map;
 use crate::logic::graph::graph::Graph;
 use crate::logic::graph::node::{Node, NodeType};
 use std::collections::HashSet;
-use std::mem::discriminant;
 use crate::logic::graph::edge::Edge;
 
 pub struct GraphBuilder<'a> {
@@ -169,7 +168,7 @@ impl<'a> GraphBuilder<'a> {
 
         // add the pairs to the graph
         for (from, to) in pairs {
-            self.graph.add_edge(Edge::new(from, to, 1.0));
+            self.graph.add_edge(Edge::new(from, to, 1));
         }
     }
 

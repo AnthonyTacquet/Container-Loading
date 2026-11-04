@@ -13,7 +13,7 @@ impl StorageUnit {
     }
 
     pub fn add(&mut self, container: Container) -> Result<(), String> {
-        if (self.containers.len() == 2) {
+        if self.containers.len() == 2 {
             return Err("Storage section cannot have more than 2 containers stacked".to_string());
         }
         self.containers.push(container);

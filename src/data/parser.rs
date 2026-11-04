@@ -74,7 +74,7 @@ impl Parser {
             let assignment = carrier[1];
             let bl_coords = Coordinate::new(carrier[2], carrier[3]);
 
-            let unit = Carrier::new(id, assignment, bl_coords);
+            let unit = Carrier::new(id as usize, assignment, bl_coords);
             carriers.push(unit);
         }
 
@@ -147,7 +147,7 @@ impl Parser {
 
         for i in 0..input.len() {
             // Find start of demand crane section
-            if (input[i].starts_with("demand crane")) {
+            if input[i].starts_with("demand crane") {
                 let split: Vec<&str> = input[i]
                     .split_whitespace()
                     .collect();
