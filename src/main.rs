@@ -3,6 +3,7 @@ mod data;
 mod logic;
 
 use data::reader::Reader;
+use crate::logic::graph::graph_builder::GraphBuilder;
 
 fn main() -> std::io::Result<()> {
     let mut reader = Reader::new();
@@ -15,6 +16,9 @@ fn main() -> std::io::Result<()> {
     for i in cranes.iter() {
         println!("{:?}", i);
     }
+
+    let graph = GraphBuilder::new(map).build();
+    graph.print();
 
     Ok(())
 }

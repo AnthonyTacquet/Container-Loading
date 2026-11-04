@@ -4,14 +4,16 @@ use crate::globals::map::map::Map;
 use crate::logic::graph::graph::Graph;
 use crate::logic::graph::node::{Node, NodeType};
 use std::collections::HashSet;
+use std::mem::discriminant;
+use crate::logic::graph::edge::Edge;
 
-struct GraphBuilder {
+pub struct GraphBuilder<'a> {
     graph: Graph,
-    map: Map,
+    map: &'a Map,
 }
 
-impl GraphBuilder {
-    fn new(map: Map) -> GraphBuilder {
+impl<'a> GraphBuilder<'a> {
+    pub fn new(map: &'a Map) -> GraphBuilder {
         GraphBuilder { graph: Graph::new(), map }
     }
 
@@ -80,7 +82,6 @@ impl GraphBuilder {
         let nodes = self.graph.get_nodes();
         let mut pairs = Vec::new();
 
-        // create edges between the storage unit nodes
         let storages: Vec<&&Node> = nodes
             .iter()
             .filter(|x| matches!(x.get_type(), &NodeType::Storage {..}))
@@ -91,9 +92,17 @@ impl GraphBuilder {
             .filter(|x| matches!(x.get_type(), &NodeType::Crossing {..}))
             .collect();
 
-        let mut tabu: Vec<i32> = Vec::new();
+        let dispatches: Vec<&&Node> = nodes
+            .iter()
+            .filter(|x| matches!(x.get_type(), &NodeType::DispatchZone {..}))
+            .collect();
 
+        let mut tabu: Vec<usize> = Vec::new();
+
+        // create edges between the storage unit nodes, and also to corssings
         for storage in &storages {
+            // Iterate over each distinct x value
+            // Todo: Code can be better
             if !tabu.iter().any(|x| *x == storage.get_node_id()) {
                 let mut row: Vec<&&&Node> = storages
                     .iter()
@@ -105,33 +114,68 @@ impl GraphBuilder {
                     .filter(|x| storage.get_coords().get_x() == x.get_coords().get_x())
                     .collect();
 
+                // Highest y coord first
                 row.sort_by(|a, b| b.get_coords().get_y().cmp(&a.get_coords().get_y())); // descending
+                cross.sort_by_key(|c| c.get_coords().get_y());
 
                 // Create all pairs, and add each node to tabu list
-                tabu.push(row[0].get_node_id());
-                for i in 1..row.len() {
-                    // add node to tabu list
-                    tabu.push(row[i].get_node_id());
-
-                    pairs.push((row[i - 1].get_node_id(), row[i].get_node_id()));
+                for w in row.windows(2) {
+                    pairs.push((w[0].get_node_id(), w[1].get_node_id()));
                 }
+                tabu.extend(row.iter().map(|n| n.get_node_id()));
 
+                // We assume only one cross with x value is in the list
                 // Todo: Last node should be connected to crossing on the same x value
-                // Todo: Fix crossing for all crossings with same x value, now we assume only one crossing per x value
                 pairs.push((row[row.len() - 1].get_node_id(), cross[0].get_node_id()));
             }
         }
 
-        // add the pairs to the graph
-
-        // create edge between the lowest storage nodes and the crossing
+        tabu = Vec::new();
 
         // create edge between the discharge nodes
+        for dispatch in &dispatches {
+            if !tabu.iter().any(|x| *x == dispatch.get_node_id()) {
+                // Now we look at y coord instead of x coords
+                let mut row: Vec<&&&Node> = dispatches
+                    .iter()
+                    .filter(|x| dispatch.get_coords().get_y() == x.get_coords().get_y())
+                    .collect();
 
-        // create edge between the
+                let mut cross: Vec<&&&Node> = crossings
+                    .iter()
+                    .filter(|x| dispatch.get_coords().get_y() == x.get_coords().get_y())
+                    .collect();
+
+                // Lowest x coord first
+                row.sort_by(|a, b| a.get_coords().get_x().cmp(&b.get_coords().get_x())); // ascending
+                cross.sort_by(|a, b| a.get_coords().get_x().cmp(&b.get_coords().get_x())); // ascending
+
+
+                // Create all pairs, and add each node to tabu list
+                for w in row.windows(2) {
+                    pairs.push((w[0].get_node_id(), w[1].get_node_id()));
+                }
+                tabu.extend(row.iter().map(|n| n.get_node_id()));
+
+                // We assume only one cross with y value is in the list
+                pairs.push((row[0].get_node_id(), cross[cross.len() - 1].get_node_id()));
+
+                // Interconnect the crossings
+                for w in cross.windows(2) {
+                    pairs.push((w[0].get_node_id(), w[1].get_node_id()));
+                }
+            }
+        }
+
+        // add the pairs to the graph
+        for (from, to) in pairs {
+            self.graph.add_edge(Edge::new(from, to, 1.0));
+        }
     }
 
-    pub fn build(&mut self) -> &Graph {
-        &self.graph
+    pub fn build(mut self) -> Graph {
+        self.create_nodes();
+        self.create_edges();
+        self.graph
     }
 }

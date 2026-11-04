@@ -3,37 +3,47 @@ use crate::logic::graph::node::Node;
 use std::collections::HashMap;
 
 pub struct Graph {
-    nodes: HashMap<i32, Node>,
+    next_id: usize,
+    nodes: Vec<Node>,
     edges: Vec<Edge>,
 }
 
 impl Graph {
     pub fn new() -> Graph {
-        Graph { nodes: HashMap::new(), edges: Vec::new() }
+        Graph { next_id: 0, nodes: Vec::new(), edges: Vec::new() }
     }
 
-    pub fn get_new_node_id(&self) -> i32 {
-        self.nodes.keys().max().map_or(0, |m| m + 1)
+    pub fn get_new_node_id(&mut self) -> usize {
+        let next = self.next_id;
+        self.next_id += 1;
+        next
     }
 
     pub fn add_node(&mut self, node: Node) {
-        self.nodes.insert(node.get_node_id(), node);
+        self.nodes.push(node);
     }
 
     pub fn get_nodes(&self) -> Vec<&Node> {
-        self.nodes.values().collect::<Vec<&Node>>()
+        self.nodes.iter().collect()
     }
 
     pub fn add_edge(&mut self, edge: Edge) {
-        let edge_id = self.edges.len();
-
-        if let Some(node) = self.nodes.get_mut(&edge.get_source_node_id()) {
-            node.add_edge(edge_id);
-        }
-        if let Some(node) = self.nodes.get_mut(&edge.get_target_node_id()) {
-            node.add_edge(edge_id);
-        }
-
         self.edges.push(edge);
+    }
+
+    pub fn get_edges(&self) -> Vec<&Edge> {
+        self.edges.iter().collect()
+    }
+
+    pub fn print(&self) {
+        println!("Nodes:");
+        for node in self.get_nodes() {
+            println!("\tId: {}, {}", node.get_node_id(), node.get_type())
+        }
+
+        println!("Edges:");
+        for edge in self.get_edges(){
+            println!("\tSource: {}, Target: {}", edge.get_source_node_id(), edge.get_target_node_id())
+        }
     }
 }
