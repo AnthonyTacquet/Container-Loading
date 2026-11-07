@@ -50,6 +50,13 @@ impl Graph {
         self.edges.push(edge);
     }
 
+    pub fn get_edge(&self, node_1: usize, node_2: usize) -> Option<&Edge> {
+        self.edges.iter().find(|e| {
+            let (s, t) = (e.get_source_node_id(), e.get_target_node_id());
+            (s == node_1 && t == node_2) || (s == node_2 && t == node_1)
+        })
+    }
+
     pub fn get_edges(&self) -> Vec<&Edge> {
         self.edges.iter().collect()
     }
@@ -76,5 +83,9 @@ impl Graph {
         for edge in self.get_edges(){
             println!("\tSource: {}, Target: {}", edge.get_source_node_id(), edge.get_target_node_id())
         }
+    }
+
+    pub fn get_adjacency(&self, node_id: usize) -> &Vec<usize> {
+        &self.adjacencies[node_id]
     }
 }

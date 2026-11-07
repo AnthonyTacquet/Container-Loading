@@ -4,6 +4,7 @@ use crate::globals::map::map::Map;
 use crate::logic::graph::graph::Graph;
 use crate::logic::graph::node::{Node, NodeType};
 use std::collections::HashSet;
+use crate::globals::orientation::Orientation;
 use crate::logic::graph::edge::Edge;
 
 pub struct GraphBuilder<'a> {
@@ -98,7 +99,7 @@ impl<'a> GraphBuilder<'a> {
 
         let mut tabu: Vec<usize> = Vec::new();
 
-        // create edges between the storage unit nodes, and also to corssings
+        // create edges between the storage unit nodes, and also to crossings
         for storage in &storages {
             // Iterate over each distinct x value
             // Todo: Code can be better
@@ -119,13 +120,13 @@ impl<'a> GraphBuilder<'a> {
 
                 // Create all pairs, and add each node to tabu list
                 for w in row.windows(2) {
-                    pairs.push((w[0].get_node_id(), w[1].get_node_id()));
+                    pairs.push((w[0].get_node_id(), w[1].get_node_id(), Orientation::North));
                 }
                 tabu.extend(row.iter().map(|n| n.get_node_id()));
 
                 // We assume only one cross with x value is in the list
                 // Todo: Last node should be connected to crossing on the same x value
-                pairs.push((row[row.len() - 1].get_node_id(), cross[0].get_node_id()));
+                pairs.push((row[row.len() - 1].get_node_id(), cross[0].get_node_id(), Orientation::North));
             }
         }
 
@@ -152,23 +153,23 @@ impl<'a> GraphBuilder<'a> {
 
                 // Create all pairs, and add each node to tabu list
                 for w in row.windows(2) {
-                    pairs.push((w[0].get_node_id(), w[1].get_node_id()));
+                    pairs.push((w[0].get_node_id(), w[1].get_node_id(), Orientation::West));
                 }
                 tabu.extend(row.iter().map(|n| n.get_node_id()));
 
                 // We assume only one cross with y value is in the list
-                pairs.push((row[0].get_node_id(), cross[cross.len() - 1].get_node_id()));
+                pairs.push((cross[cross.len() - 1].get_node_id(), row[0].get_node_id(), Orientation::West));
 
                 // Interconnect the crossings
                 for w in cross.windows(2) {
-                    pairs.push((w[0].get_node_id(), w[1].get_node_id()));
+                    pairs.push((w[0].get_node_id(), w[1].get_node_id(), Orientation::West));
                 }
             }
         }
 
         // add the pairs to the graph
-        for (from, to) in pairs {
-            self.graph.add_edge(Edge::new(from, to, 1));
+        for (from, to, orientation) in pairs {
+            self.graph.add_edge(Edge::new(from, to, orientation, 1));
         }
     }
 

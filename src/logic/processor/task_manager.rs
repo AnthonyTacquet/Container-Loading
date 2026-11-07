@@ -25,7 +25,8 @@ impl<'a> TaskManager<'a> {
         }
     }
 
-    fn generate_task(&self, operation: &Operation) {
+    fn generate_task(&mut self, operation: &Operation) {
+        // Unload operation means pickup container from discharge and store at storage unit
         if let Operation::Unload { discharge_id, container_id, storage_id} = operation {
             // shortest path to start position
             self.traverse(*discharge_id);
@@ -44,10 +45,9 @@ impl<'a> TaskManager<'a> {
         }
     }
 
-    fn traverse(&mut self, node_position: usize) {
-        self.traversal.solve()
+    fn traverse(&mut self, destination: usize) {
+        self.traversal.solve(destination);
 
-        self.traversal.ge
     }
 
     fn load(&self, container_id: usize) {

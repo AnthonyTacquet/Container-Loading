@@ -1,5 +1,5 @@
 use crate::globals::map::carrier::Carrier;
-use crate::globals::orientation::Orientation;
+use crate::globals::orientation::{flip_orientation, Orientation};
 use crate::logic::algo::shortest_path::Dijkstra;
 use crate::logic::graph::graph::Graph;
 use crate::logic::graph::node::Node;
@@ -41,12 +41,23 @@ impl<'a> Traversal<'a> {
         self.algo.get_graph().get_nodes()[self.current_node_position]
     }
 
-    pub fn get_carrier_direction() {
-
+    pub fn get_carrier_direction(&self) -> &Orientation {
+        &self.orientation
     }
 
-    pub fn get_path_direction() {
+    pub fn get_next_path_direction(&self) -> Option<Orientation> {
+        let from = self.current_node_position;
+        let graph = self.algo.get_graph();
+        let to = graph.get_nodes()[from].get_pi()?;
+        let edge = graph.get_edge(to, from)?;
 
+        let orientation = *edge.get_orientation_source_wst_target();
+
+        Some(if to == edge.get_source_node_id() {
+            orientation
+        } else {
+            flip_orientation(orientation)
+        })
     }
 
 
