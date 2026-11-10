@@ -2,7 +2,7 @@ use crate::globals::map::carrier::Carrier;
 use crate::globals::orientation::{flip_orientation, Orientation};
 use crate::logic::algo::shortest_path::Dijkstra;
 use crate::logic::graph::graph::Graph;
-use crate::logic::graph::node::Node;
+use crate::logic::graph::node::{Node, NodeType};
 
 pub struct Traversal<'a> {
     current_node_position: usize,
@@ -16,7 +16,7 @@ impl<'a> Traversal<'a> {
         let current_node_position = graph
             .get_nodes()
             .iter()
-            .find(|n| *n.get_coords() == carrier.get_coords())
+            .find(|n| *n.get_coords() == *carrier.get_coords())
             .map(|n| n.get_node_id())
             .unwrap_or(0);
 
@@ -26,6 +26,36 @@ impl<'a> Traversal<'a> {
             container_id: None,
             algo: Dijkstra::new(graph),
         }
+    }
+
+    // Face `orientation`, then move to the parent node on the shortest path.
+    pub fn advance(&mut self, orientation: Orientation) {
+        self.orientation = orientation;
+        if let Some(parent) = self.get_current().get_pi() {
+            self.current_node_position = parent;
+        }
+    }
+
+    pub fn translate_discharge_to_node(&self, discharge: usize) -> usize {
+        self.algo.get_graph().get_nodes()
+            .iter()
+            .find(|n| matches!(
+                n.get_type(),
+                NodeType::DispatchZone { id } if *id == discharge as i32
+            ))
+            .expect("dispatch zone not found")
+            .get_node_id()
+    }
+
+    pub fn translate_storage_to_node(&self, storage: usize) -> usize {
+        self.algo.get_graph().get_nodes()
+            .iter()
+            .find(|n| matches!(
+                n.get_type(),
+                NodeType::Storage { id } if *id == storage as i32
+            ))
+            .expect("storage unit not found")
+            .get_node_id()
     }
 
     pub fn solve(&mut self, destination_id: usize) {
@@ -45,6 +75,22 @@ impl<'a> Traversal<'a> {
         &self.orientation
     }
 
+    pub fn get_absolute_distance(&self) -> i32 {
+        let graph = self.algo.get_graph();
+        let from = self.current_node_position;
+        let to = graph.get_nodes()[from].get_pi().unwrap();
+        let edge = graph.get_edge(to, from).unwrap();
+
+        let orientation = *edge.get_orientation_source_wst_target();
+        let (a, b) = (graph.get_nodes()[to].get_coords(), graph.get_nodes()[from].get_coords());
+
+        if orientation == Orientation::East || orientation == Orientation::West {
+            (a.get_x() - b.get_x()).abs()
+        } else {
+            (a.get_y() - b.get_y()).abs()
+        }
+    }
+
     pub fn get_next_path_direction(&self) -> Option<Orientation> {
         let from = self.current_node_position;
         let graph = self.algo.get_graph();
@@ -59,6 +105,4 @@ impl<'a> Traversal<'a> {
             flip_orientation(orientation)
         })
     }
-
-
 }

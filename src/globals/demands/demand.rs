@@ -15,4 +15,7 @@ impl Demand {
     pub fn add_ship(&mut self, ship: Ship) {
         self.ships.push(ship);
     }
+    pub fn get_ships(&self) -> &Vec<Ship> {
+        &self.ships
+    }
 }

@@ -116,8 +116,8 @@ impl Parser {
 
             let param = operation[1..]
                 .iter()
-                .map(|x| x.parse::<i32>().unwrap())
-                .collect::<Vec<i32>>();
+                .map(|x| x.parse::<usize>().unwrap())
+                .collect::<Vec<usize>>();
 
             if operation[0] == "load" {
                 let op = Operation::Load {

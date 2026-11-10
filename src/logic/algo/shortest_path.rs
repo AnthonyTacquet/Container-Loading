@@ -1,5 +1,7 @@
 use std::collections::BTreeSet;
 use crate::logic::graph::graph::Graph;
+use std::fmt;
+use std::fmt::Formatter;
 
 pub struct Dijkstra<'a> {
     s: Vec<usize>,
@@ -22,7 +24,15 @@ impl<'a> Dijkstra<'a> {
         self.q = self.graph.get_nodes().iter().map(|x| x.get_node_id()).collect();
 
         while self.q.len() > 0 {
-            let u = self.q.pop_first().unwrap().clone();
+            let u = *self.q.iter()
+                .min_by_key(|&&n| self.graph.get_nodes()[n].get_distance())
+                .unwrap();
+            self.q.remove(&u);
+
+            if self.graph.get_nodes()[u].get_distance() == i32::MAX {
+                break;
+            }
+
             self.s.push(u);
 
             let ids: Vec<usize> = self.graph.get_nodes().iter().map(|n| n.get_node_id()).collect();
@@ -30,6 +40,8 @@ impl<'a> Dijkstra<'a> {
                 relax(u, v, self.graph);
             }
         }
+
+        println!("{:?}", self);
     }
 
     pub fn get_graph(&self) -> &Graph {
@@ -65,5 +77,17 @@ fn initialize_single_source(graph: &mut Graph, source: usize) {
         }
 
         node.set_pi(None);
+    }
+}
+
+impl fmt::Debug for Dijkstra<'_> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        for n in self.graph.get_nodes() {
+            match n.get_pi() {
+                Some(p) => writeln!(f, "Node: {}, Parent: {}", n.get_node_id(), p)?,
+                None => writeln!(f, "Node: {}, Parent: none", n.get_node_id())?,
+            }
+        }
+        Ok(())
     }
 }

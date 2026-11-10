@@ -12,7 +12,7 @@ impl Carrier {
         Carrier { id, assignment, bl_coords }
     }
     
-    pub fn get_coords(&self) -> Coordinate {
-        self.bl_coords
+    pub fn get_coords(&self) -> &Coordinate {
+        &self.bl_coords
     }
 }
