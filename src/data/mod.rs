@@ -1,3 +1,3 @@
 pub mod reader;
 mod parser;
-mod writer;
+pub mod writer;

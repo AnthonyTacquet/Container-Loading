@@ -40,8 +40,6 @@ impl<'a> Dijkstra<'a> {
                 relax(u, v, self.graph);
             }
         }
-
-        println!("{:?}", self);
     }
 
     pub fn get_graph(&self) -> &Graph {

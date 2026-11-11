@@ -4,8 +4,8 @@ use crate::globals::map::coordinate::Coordinate;
 
 
 pub enum NodeType {
-    Storage { id: i32 },
-    DispatchZone { id: i32 },
+    Storage { id: usize },
+    DispatchZone { id: usize },
     Crossing,
 }
 

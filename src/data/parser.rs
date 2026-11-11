@@ -35,7 +35,7 @@ impl Parser {
                 let y = crane[base + 2];
                 let coords = Coordinate::new(x, y);
 
-                dispatch.add_discharge_zone(Discharge::new(id, coords))
+                dispatch.add_discharge_zone(Discharge::new(id as usize, coords))
             }
 
             cranes.push(dispatch);
@@ -54,7 +54,7 @@ impl Parser {
                 .collect();
 
             let bl_coords = Coordinate::new(storage_unit[1], storage_unit[2]);
-            let unit = StorageUnit::new(storage_unit[0], bl_coords);
+            let unit = StorageUnit::new(storage_unit[0] as usize, bl_coords);
             storage_units.push(unit);
         }
 
@@ -83,9 +83,9 @@ impl Parser {
 
     pub fn container_section(map: &mut Map, input: &[String]) -> Result<(), String> {
         for i in 0..input.len() {
-            let container: Vec<i32> = input[i]
+            let container: Vec<usize> = input[i]
                 .split_whitespace()
-                .map(|x| x.parse::<i32>().unwrap())
+                .map(|x| x.parse::<usize>().unwrap())
                 .collect();
 
             let id = container[0];

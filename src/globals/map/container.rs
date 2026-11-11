@@ -1,10 +1,14 @@
 pub struct Container {
-    id: i32,
-    storage_id: i32,
+    id: usize,
+    storage_id: usize,
 }
 
 impl Container {
-    pub fn new(id: i32, storage_id: i32) -> Self {
+    pub fn new(id: usize, storage_id: usize) -> Self {
         Self { id, storage_id }
+    }
+
+    pub fn get_id(&self) -> usize {
+        self.id
     }
 }

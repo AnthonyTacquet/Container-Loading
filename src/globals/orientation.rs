@@ -1,3 +1,5 @@
+use crate::globals::orientation;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Orientation {
     North,
@@ -26,5 +28,27 @@ pub fn turn_orientation(orientation: Orientation, is_left: bool) -> Option<Orien
         Orientation::South => if is_left { Some(Orientation::East) } else { Some(Orientation::West) },
         Orientation::West => if is_left { Some(Orientation::South) } else { Some(Orientation::North) },
         _ => None,
+    }
+}
+
+pub fn orientation_to_direction(orientation: Orientation) -> String {
+    match orientation  {
+        Orientation::North => String::from("up"),
+        Orientation::East => String::from("right"),
+        Orientation::South => String::from("down"),
+        Orientation::West => String::from("left"),
+        Orientation::Horizontal => String::from("horizontal"),
+        Orientation::Vertical => String::from("vertical"),
+    }
+}
+
+pub fn orientation_to_axis_direction(orientation: Orientation) -> Orientation {
+    match orientation {
+        Orientation::North => Orientation::Vertical,
+        Orientation::South => Orientation::Vertical,
+        Orientation::East => Orientation::Horizontal,
+        Orientation::West => Orientation::Horizontal,
+        Orientation::Horizontal => Orientation::Horizontal,
+        Orientation::Vertical => Orientation::Vertical,
     }
 }

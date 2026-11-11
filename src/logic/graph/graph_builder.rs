@@ -76,6 +76,27 @@ impl<'a> GraphBuilder<'a> {
                 self.graph.add_node(node);
             }
         }
+
+        let storages = self.map.get_storages();
+
+        for storage in storages {
+            for container in storage.get_containers() {
+                self.add_container_to_storage(storage.get_id(), container.get_id())
+
+            }
+        }
+    }
+
+    fn add_container_to_storage(&mut self, storage_id: usize, container_id: usize) {
+        self.graph.get_nodes()
+            .into_iter()
+            .find(|n| matches!(
+                n.get_type(),
+                NodeType::Storage { id } if *id == storage_id
+            ))
+            .expect("storage unit not found")
+            .get_node_id();
+        self.graph.add_container_to_storage(storage_id, container_id);
     }
 
     fn create_edges(&mut self) {

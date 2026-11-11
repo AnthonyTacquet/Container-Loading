@@ -16,7 +16,7 @@ impl<'a> Traversal<'a> {
         let current_node_position = graph
             .get_nodes()
             .iter()
-            .find(|n| *n.get_coords() == *carrier.get_coords())
+            .find(|n| *n.get_coords() == carrier.get_central_coordinates())
             .map(|n| n.get_node_id())
             .unwrap_or(0);
 
@@ -36,12 +36,20 @@ impl<'a> Traversal<'a> {
         }
     }
 
+    pub fn translate_container_to_node(&self, container_id: usize) -> usize {
+        self.algo.get_graph().get_container_mapping()
+            .iter()
+            .find(|(_, containers)| containers.contains(&container_id))
+            .map(|(storage_id, _)| *storage_id)
+            .unwrap()
+    }
+
     pub fn translate_discharge_to_node(&self, discharge: usize) -> usize {
         self.algo.get_graph().get_nodes()
             .iter()
             .find(|n| matches!(
                 n.get_type(),
-                NodeType::DispatchZone { id } if *id == discharge as i32
+                NodeType::DispatchZone { id } if *id == discharge
             ))
             .expect("dispatch zone not found")
             .get_node_id()
@@ -52,7 +60,7 @@ impl<'a> Traversal<'a> {
             .iter()
             .find(|n| matches!(
                 n.get_type(),
-                NodeType::Storage { id } if *id == storage as i32
+                NodeType::Storage { id } if *id == storage
             ))
             .expect("storage unit not found")
             .get_node_id()
