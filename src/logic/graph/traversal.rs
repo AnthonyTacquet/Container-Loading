@@ -28,6 +28,36 @@ impl<'a> Traversal<'a> {
         }
     }
 
+    pub fn load(&mut self, container_id: usize, from_storage: bool) -> Result<(), String> {
+        // Load the container on the carrier from the current node
+        if self.container_id.is_some() {
+            return Err(String::from("Carrier is already loaded"));
+        }
+        if from_storage {
+            self.algo.get_graph_mut()
+                .remove_container_from_storage(self.current_node_position, container_id);
+        }
+
+        self.container_id = Some(container_id);
+
+        Ok(())
+    }
+
+    pub fn unload(&mut self, at_storage_unit: bool) -> Result<(), String> {
+        // Unload current container at the current node
+        if !self.container_id.is_some() {
+            return Err(String::from("Carrier has nothing to unload"));
+        }
+        if at_storage_unit {
+            self.algo.get_graph_mut()
+                .add_container_to_storage(self.current_node_position, self.container_id.unwrap());
+        }
+
+        self.container_id = None;
+
+        Ok(())
+    }
+
     // Face `orientation`, then move to the parent node on the shortest path.
     pub fn advance(&mut self, orientation: Orientation) {
         self.orientation = orientation;

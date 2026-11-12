@@ -8,7 +8,7 @@ pub struct Writer {
 }
 
 impl Writer {
-    pub fn new(file_name: &str) -> Writer {
+    pub fn new(file_name: String) -> Writer {
         let file = File::create(file_name).unwrap();
 
         Writer {

@@ -13,7 +13,7 @@ impl Reader {
         Reader { map: Map::new() }
     }
 
-    pub fn read_file(&mut self, filename: &str) -> io::Result<()> {
+    pub fn read_file(&mut self, filename: String) -> io::Result<()> {
         let file = File::open(filename)?;
         let reader = BufReader::new(file);
         let mut input: Vec<String> = Vec::new();

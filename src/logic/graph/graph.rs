@@ -99,10 +99,16 @@ impl Graph {
     }
 
     pub fn remove_container_from_storage(&mut self, storage_id: usize, container_id: usize) {
+        let index = self.container_mapping
+            .entry(storage_id)
+            .or_default()
+            .iter()
+            .position(|&x| x == container_id);
+
         self.container_mapping
             .entry(storage_id)
             .or_default()
-            .remove(container_id);
+            .remove(index.unwrap());
     }
 
     pub fn get_container_mapping(&self) -> &HashMap<usize, Vec<usize>> {

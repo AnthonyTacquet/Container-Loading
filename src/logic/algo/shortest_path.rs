@@ -45,6 +45,10 @@ impl<'a> Dijkstra<'a> {
     pub fn get_graph(&self) -> &Graph {
         self.graph
     }
+
+    pub fn get_graph_mut(&mut self) -> &mut Graph {
+        self.graph
+    }
 }
 
 fn relax(u: usize, v: usize, graph: &mut Graph) {

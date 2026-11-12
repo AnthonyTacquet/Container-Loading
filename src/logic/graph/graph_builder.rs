@@ -167,10 +167,18 @@ impl<'a> GraphBuilder<'a> {
                     .filter(|x| dispatch.get_coords().get_y() == x.get_coords().get_y())
                     .collect();
 
+                row.append(&mut cross);
+                row.sort_by(|a, b| a.get_coords().get_x().cmp(&b.get_coords().get_x())); // ascending
+
+                for w in row.windows(2) {
+                    pairs.push((w[0].get_node_id(), w[1].get_node_id(), Orientation::West));
+                }
+                tabu.extend(row.iter().map(|n| n.get_node_id()));
+
+                /*
                 // Lowest x coord first
                 row.sort_by(|a, b| a.get_coords().get_x().cmp(&b.get_coords().get_x())); // ascending
                 cross.sort_by(|a, b| a.get_coords().get_x().cmp(&b.get_coords().get_x())); // ascending
-
 
                 // Create all pairs, and add each node to tabu list
                 for w in row.windows(2) {
@@ -185,6 +193,7 @@ impl<'a> GraphBuilder<'a> {
                 for w in cross.windows(2) {
                     pairs.push((w[0].get_node_id(), w[1].get_node_id(), Orientation::West));
                 }
+                 */
             }
         }
 

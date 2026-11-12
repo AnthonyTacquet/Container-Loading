@@ -7,14 +7,14 @@ use crate::logic::processor::task::{Task, TaskType};
 use std::fmt;
 
 pub struct TaskManager<'a> {
-    operations: &'a Vec<Operation>,
+    operations: Vec<&'a Operation>,
     traversal: Traversal<'a>,
     tasks: Vec<Task>,
     current_time: i32,
 }
 
 impl<'a> TaskManager<'a> {
-    pub fn new(operations: &'a Vec<Operation>, graph: &'a mut Graph, map: &'a Map) -> Self {
+    pub fn new(operations: Vec<&'a Operation>, graph: &'a mut Graph, map: &'a Map) -> Self {
         TaskManager {
             operations,
             traversal: Traversal::new(graph, map.get_carriers().get(0).unwrap()),
@@ -24,8 +24,8 @@ impl<'a> TaskManager<'a> {
     }
 
     pub fn generate_tasks_and_process(&mut self) {
-        let operations = self.operations; // &'a Vec is Copy, so no borrow of self
-        for operation in operations {
+        for i in 0..self.operations.len() {
+            let operation = self.operations[i];
             self.generate_task(operation);
         }
 
@@ -36,15 +36,15 @@ impl<'a> TaskManager<'a> {
     fn generate_task(&mut self, operation: &Operation) {
         if let Operation::Unload { discharge_id, container_id, storage_id } = operation {
             self.traverse(self.traversal.translate_discharge_to_node(*discharge_id));
-            self.load(*container_id);
+            self.load(*container_id, false);
             self.traverse(self.traversal.translate_storage_to_node(*storage_id));
-            self.unload(*container_id);
+            self.unload(true);
         }
         if let Operation::Load { container_id, discharge_id } = operation {
             self.traverse(self.traversal.translate_container_to_node(*container_id));
-            self.load(*container_id);
+            self.load(*container_id, true);
             self.traverse(self.traversal.translate_discharge_to_node(*discharge_id));
-            self.unload(*container_id);
+            self.unload(false);
         }
     }
 
@@ -71,12 +71,14 @@ impl<'a> TaskManager<'a> {
         }
     }
 
-    fn load(&mut self, _container_id: usize) {
+    fn load(&mut self, container_id: usize, from_storage: bool) {
         self.tasks.push(Task::new(self.current_time, TaskType::Load));
+        self.traversal.load(container_id, from_storage).unwrap()
     }
 
-    fn unload(&mut self, _container_id: usize) {
+    fn unload(&mut self, at_storage_unit: bool) {
         self.tasks.push(Task::new(self.current_time, TaskType::Unload));
+        self.traversal.unload(at_storage_unit).unwrap()
     }
 
     fn turn_from_to_and_move_direction(&mut self, from: Orientation, to: Orientation) -> i32 {
