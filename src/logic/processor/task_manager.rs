@@ -5,6 +5,7 @@ use crate::logic::graph::graph::Graph;
 use crate::logic::graph::traversal::Traversal;
 use crate::logic::processor::task::{Task, TaskType};
 use std::fmt;
+use crate::globals::map::carrier::Carrier;
 
 pub struct TaskManager<'a> {
     operations: Vec<&'a Operation>,
@@ -14,10 +15,10 @@ pub struct TaskManager<'a> {
 }
 
 impl<'a> TaskManager<'a> {
-    pub fn new(operations: Vec<&'a Operation>, graph: &'a mut Graph, map: &'a Map) -> Self {
+    pub fn new(operations: Vec<&'a Operation>, graph: &'a mut Graph, carrier: &'a Carrier) -> Self {
         TaskManager {
             operations,
-            traversal: Traversal::new(graph, map.get_carriers().get(0).unwrap()),
+            traversal: Traversal::new(graph, carrier),
             tasks: Vec::new(),
             current_time: 0,
         }

@@ -30,7 +30,7 @@ impl Reader {
         }
 
         // Todo: fix correct usage of Result<>
-        self.analyse(&input);
+        self.analyse(&input).unwrap();
 
         Ok(())
     }

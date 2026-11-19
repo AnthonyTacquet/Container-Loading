@@ -19,4 +19,8 @@ impl Carrier {
     pub fn get_central_coordinates(&self) -> Coordinate {
         Coordinate::new(self.bl_coords.get_x() + 2, self.bl_coords.get_y() + 4)
     }
+    
+    pub fn get_id(&self) -> usize {
+        self.id
+    }
 }
