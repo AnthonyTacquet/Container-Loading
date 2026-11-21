@@ -6,23 +6,24 @@ use data::reader::Reader;
 use crate::data::writer::Writer;
 use crate::globals::demands::operation::Operation;
 use crate::globals::map::map::Map;
-use crate::logic::graph::graph_builder::GraphBuilder;
-use crate::logic::algo::shortest_path::Dijkstra;
+use crate::logic::graph::graph_builder_2::GraphBuilder2;
 use crate::logic::processor::task_manager::TaskManager;
 
 fn main() -> std::io::Result<()> {
     let mut reader = Reader::new();
 
-    let instance = "small_basic_00";
+    let instance = "normal_basic_00";
     &mut reader.read_file(format!("resources/{}.txt", instance))?;
 
     let map = reader.get_map();
-    let mut graph = GraphBuilder::new(map).build();
+    let mut graph = GraphBuilder2::new(map).build();
+
+    graph.export_svg("graph.svg").unwrap();
 
     let mut writer = Writer::new(format!("solutions/{}_sol.txt", instance));
 
     for carrier in map.get_carriers() {
-        let operations = get_operations(map, carrier.get_id());
+        let operations = get_operations(map, carrier.get_assignment());
 
         let mut task_manager = TaskManager::new(operations, &mut graph, carrier);
 

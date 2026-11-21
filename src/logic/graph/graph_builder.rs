@@ -57,6 +57,7 @@ impl<'a> GraphBuilder<'a> {
 
             let node_type = NodeType::DispatchZone {
                 id: discharge.get_id(),
+                crane: discharge.get_crane()
             };
             let node = Node::new(self.graph.get_new_node_id(), node_type, Coordinate::new(x, y));
 
@@ -141,13 +142,15 @@ impl<'a> GraphBuilder<'a> {
 
                 // Create all pairs, and add each node to tabu list
                 for w in row.windows(2) {
-                    pairs.push((w[0].get_node_id(), w[1].get_node_id(), Orientation::North));
+                    let dis = (w[0].get_coords().get_y() - w[1].get_coords().get_y()).abs();
+                    pairs.push((w[0].get_node_id(), w[1].get_node_id(), dis, Orientation::North));
                 }
                 tabu.extend(row.iter().map(|n| n.get_node_id()));
 
                 // We assume only one cross with x value is in the list
                 // Todo: Last node should be connected to crossing on the same x value
-                pairs.push((row[row.len() - 1].get_node_id(), cross[0].get_node_id(), Orientation::North));
+                let dis = (row[row.len() - 1].get_coords().get_y() - cross[0].get_coords().get_y()).abs();
+                pairs.push((row[row.len() - 1].get_node_id(), cross[0].get_node_id(), dis, Orientation::North));
             }
         }
 
@@ -171,35 +174,17 @@ impl<'a> GraphBuilder<'a> {
                 row.sort_by(|a, b| a.get_coords().get_x().cmp(&b.get_coords().get_x())); // ascending
 
                 for w in row.windows(2) {
-                    pairs.push((w[0].get_node_id(), w[1].get_node_id(), Orientation::West));
+                    let dis = (w[0].get_coords().get_x() - w[1].get_coords().get_x()).abs();
+                    pairs.push((w[0].get_node_id(), w[1].get_node_id(), dis, Orientation::West));
                 }
                 tabu.extend(row.iter().map(|n| n.get_node_id()));
 
-                /*
-                // Lowest x coord first
-                row.sort_by(|a, b| a.get_coords().get_x().cmp(&b.get_coords().get_x())); // ascending
-                cross.sort_by(|a, b| a.get_coords().get_x().cmp(&b.get_coords().get_x())); // ascending
-
-                // Create all pairs, and add each node to tabu list
-                for w in row.windows(2) {
-                    pairs.push((w[0].get_node_id(), w[1].get_node_id(), Orientation::West));
-                }
-                tabu.extend(row.iter().map(|n| n.get_node_id()));
-
-                // We assume only one cross with y value is in the list
-                pairs.push((cross[cross.len() - 1].get_node_id(), row[0].get_node_id(), Orientation::West));
-
-                // Interconnect the crossings
-                for w in cross.windows(2) {
-                    pairs.push((w[0].get_node_id(), w[1].get_node_id(), Orientation::West));
-                }
-                 */
             }
         }
 
         // add the pairs to the graph
-        for (from, to, orientation) in pairs {
-            self.graph.add_edge(Edge::new(from, to, orientation, 1));
+        for (from, to, dis, orientation) in pairs {
+            self.graph.add_edge(Edge::new(from, to, orientation, dis));
         }
     }
 

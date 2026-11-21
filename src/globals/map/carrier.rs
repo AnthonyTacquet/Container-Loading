@@ -3,12 +3,12 @@ use crate::globals::orientation::Orientation;
 
 pub struct Carrier {
     id: usize,
-    assignment: i32,
+    assignment: usize,
     bl_coords: Coordinate,
 }
 
 impl Carrier {
-    pub fn new(id: usize, assignment: i32, bl_coords: Coordinate) -> Self {
+    pub fn new(id: usize, assignment: usize, bl_coords: Coordinate) -> Self {
         Carrier { id, assignment, bl_coords }
     }
     
@@ -22,5 +22,9 @@ impl Carrier {
     
     pub fn get_id(&self) -> usize {
         self.id
+    }
+
+    pub fn get_assignment(&self) -> usize {
+        self.assignment
     }
 }

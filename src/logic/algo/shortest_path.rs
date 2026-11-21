@@ -35,7 +35,8 @@ impl<'a> Dijkstra<'a> {
 
             self.s.push(u);
 
-            let ids: Vec<usize> = self.graph.get_nodes().iter().map(|n| n.get_node_id()).collect();
+            // Changed to using adjacency list
+            let ids: Vec<usize> = self.graph.get_adjacency(u).clone();
             for v in ids {
                 relax(u, v, self.graph);
             }

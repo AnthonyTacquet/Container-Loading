@@ -8,7 +8,7 @@ pub struct Edge {
 }
 
 impl Edge {
-    pub fn new(source_node_id: usize, target_node_id: usize, orientation: Orientation, weight: i32) -> Self {
+    pub fn new(source_node_id: usize, target_node_id: usize,orientation: Orientation, weight: i32) -> Self {
         Edge{ source_node_id, target_node_id, orientation_source_wst_target: orientation, weight }
     }
 

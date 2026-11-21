@@ -1,6 +1,7 @@
 use crate::globals::map::carrier::Carrier;
 use crate::globals::orientation::{flip_orientation, Orientation};
 use crate::logic::algo::shortest_path::Dijkstra;
+use crate::logic::graph::edge::Edge;
 use crate::logic::graph::graph::Graph;
 use crate::logic::graph::node::{Node, NodeType};
 
@@ -8,11 +9,12 @@ pub struct Traversal<'a> {
     current_node_position: usize,
     orientation: Orientation,
     container_id: Option<usize>,
+    carrier: &'a Carrier,
     algo: Dijkstra<'a>,
 }
 
 impl<'a> Traversal<'a> {
-    pub fn new(graph: &'a mut Graph, carrier: &Carrier) -> Traversal<'a> {
+    pub fn new(graph: &'a mut Graph, carrier: &'a Carrier) -> Traversal<'a> {
         let current_node_position = graph
             .get_nodes()
             .iter()
@@ -24,6 +26,7 @@ impl<'a> Traversal<'a> {
             current_node_position,
             orientation: Orientation::South,
             container_id: None,
+            carrier,
             algo: Dijkstra::new(graph),
         }
     }
@@ -79,10 +82,12 @@ impl<'a> Traversal<'a> {
             .iter()
             .find(|n| matches!(
                 n.get_type(),
-                NodeType::DispatchZone { id } if *id == discharge
+                NodeType::DispatchZone { id, crane }
+                    if *id == discharge && *crane == self.carrier.get_assignment()
             ))
             .expect("dispatch zone not found")
             .get_node_id()
+
     }
 
     pub fn translate_storage_to_node(&self, storage: usize) -> usize {
@@ -98,6 +103,20 @@ impl<'a> Traversal<'a> {
 
     pub fn solve(&mut self, destination_id: usize) {
         self.algo.solve(destination_id);
+    }
+
+    // TODO: can be run at the start of the program and be kept as a parameter
+    pub fn get_waiting_node(&self) -> usize {
+        let here = self.get_current().get_coords();
+
+        self.algo.get_graph().get_nodes().iter()
+            .filter(|n| matches!(n.get_type(), NodeType::WaitZone))
+            .min_by_key(|n| {
+                let c = n.get_coords();
+                (c.get_x() - here.get_x()).abs() + (c.get_y() - here.get_y()).abs()
+            })
+            .expect("no waiting zone in graph")
+            .get_node_id()
     }
 
     pub fn get_parent(&self) -> Option<&Node> {

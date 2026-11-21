@@ -3,22 +3,23 @@ use std::fmt;
 use crate::globals::map::coordinate::Coordinate;
 
 
+#[derive(Debug)]
 pub enum NodeType {
     Storage { id: usize },
-    DispatchZone { id: usize },
+    DispatchZone { id: usize, crane: usize },
     Crossing,
+    WaitZone,
 }
 
 
 impl fmt::Display for NodeType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if matches!(*self, NodeType::Storage { .. }) {
-            write!(f, "Storage")
-        } else if matches!(*self, NodeType::DispatchZone { .. }) {
-            write!(f, "DispatchZone")
-        } else if matches!(*self, NodeType::Crossing) {
-            write!(f, "Crossing")
-        } else { unreachable!() }
+        match self {
+            NodeType::Storage { .. } => write!(f, "Storage"),
+            NodeType::DispatchZone { .. } => write!(f, "DispatchZone"),
+            NodeType::Crossing => write!(f, "Crossing"),
+            NodeType::WaitZone => write!(f, "WaitZone"),
+        }
     }
 }
 

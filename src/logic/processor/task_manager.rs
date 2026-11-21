@@ -25,16 +25,25 @@ impl<'a> TaskManager<'a> {
     }
 
     pub fn generate_tasks_and_process(&mut self) {
+        let mut previous_operation: Option<&Operation> = None;
         for i in 0..self.operations.len() {
             let operation = self.operations[i];
-            self.generate_task(operation);
+            self.generate_task(operation, previous_operation);
+            previous_operation = Some(&operation);
         }
 
         // Move out of the dispatch zone, just to node 0 TODO: make it more robust
-        self.traverse(0)
+        self.visit_waiting_node()
     }
 
-    fn generate_task(&mut self, operation: &Operation) {
+    fn generate_task(&mut self, operation: &Operation, previous_operation: Option<&Operation>) {
+        // When had to load onto dispatch and now have to unload, first visit waiting node
+        if let Some(previous_operation) = previous_operation {
+            if matches!(previous_operation, Operation::Load { .. }) && matches!(operation, Operation::Unload { .. }) {
+                self.visit_waiting_node()
+            }
+        }
+
         if let Operation::Unload { discharge_id, container_id, storage_id } = operation {
             self.traverse(self.traversal.translate_discharge_to_node(*discharge_id));
             self.load(*container_id, false);
@@ -47,6 +56,13 @@ impl<'a> TaskManager<'a> {
             self.traverse(self.traversal.translate_discharge_to_node(*discharge_id));
             self.unload(false);
         }
+    }
+    fn visit_waiting_node(&mut self) {
+        // Get closest waiting node
+        let node_id = self.traversal.get_waiting_node();
+
+        // traverse
+        self.traverse(node_id)
     }
 
     fn traverse(&mut self, destination: usize) {
@@ -74,12 +90,14 @@ impl<'a> TaskManager<'a> {
 
     fn load(&mut self, container_id: usize, from_storage: bool) {
         self.tasks.push(Task::new(self.current_time, TaskType::Load));
-        self.traversal.load(container_id, from_storage).unwrap()
+        self.traversal.load(container_id, from_storage).unwrap();
+        self.current_time += 1;
     }
 
     fn unload(&mut self, at_storage_unit: bool) {
         self.tasks.push(Task::new(self.current_time, TaskType::Unload));
-        self.traversal.unload(at_storage_unit).unwrap()
+        self.traversal.unload(at_storage_unit).unwrap();
+        self.current_time += 1;
     }
 
     fn turn_from_to_and_move_direction(&mut self, from: Orientation, to: Orientation) -> i32 {

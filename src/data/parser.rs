@@ -35,7 +35,7 @@ impl Parser {
                 let y = crane[base + 2];
                 let coords = Coordinate::new(x, y);
 
-                dispatch.add_discharge_zone(Discharge::new(id as usize, coords))
+                dispatch.add_discharge_zone(Discharge::new(id as usize, i, coords))
             }
 
             cranes.push(dispatch);
@@ -74,7 +74,7 @@ impl Parser {
             let assignment = carrier[1];
             let bl_coords = Coordinate::new(carrier[2], carrier[3]);
 
-            let unit = Carrier::new(id as usize, assignment, bl_coords);
+            let unit = Carrier::new(id as usize, assignment as usize, bl_coords);
             carriers.push(unit);
         }
 
