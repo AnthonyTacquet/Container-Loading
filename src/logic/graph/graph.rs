@@ -2,17 +2,17 @@ use std::collections::HashMap;
 use crate::logic::graph::edge::Edge;
 use crate::logic::graph::node::Node;
 
+#[derive(Clone)]
 pub struct Graph {
     next_id: usize,
     nodes: Vec<Node>,
     edges: Vec<Edge>,
     adjacencies: Vec<Vec<usize>>,
-    container_mapping: HashMap<usize, Vec<usize>>, // Storage Unit id linked to a vector Container ids
 }
 
 impl Graph {
     pub fn new() -> Graph {
-        Graph { next_id: 0, nodes: Vec::new(), edges: Vec::new(), adjacencies: Vec::new(), container_mapping: HashMap::new() }
+        Graph { next_id: 0, nodes: Vec::new(), edges: Vec::new(), adjacencies: Vec::new() }
     }
 
     pub fn get_new_node_id(&mut self) -> usize {
@@ -35,6 +35,10 @@ impl Graph {
     
     pub fn get_node_mut(&mut self, node: usize) -> Option<&mut Node> {
         self.nodes.get_mut(node)
+    }
+
+    pub fn get_node(&self, node: usize) -> Option<&Node> {
+        self.nodes.get(node)
     }
 
     pub fn add_edge(&mut self, edge: Edge) {
@@ -89,29 +93,5 @@ impl Graph {
 
     pub fn get_adjacency(&self, node_id: usize) -> &Vec<usize> {
         &self.adjacencies[node_id]
-    }
-
-    pub fn add_container_to_storage(&mut self, storage_id: usize, container_id: usize) {
-        self.container_mapping
-            .entry(storage_id)
-            .or_default()
-            .push(container_id);
-    }
-
-    pub fn remove_container_from_storage(&mut self, storage_id: usize, container_id: usize) {
-        let index = self.container_mapping
-            .entry(storage_id)
-            .or_default()
-            .iter()
-            .position(|&x| x == container_id);
-
-        self.container_mapping
-            .entry(storage_id)
-            .or_default()
-            .remove(index.unwrap());
-    }
-
-    pub fn get_container_mapping(&self) -> &HashMap<usize, Vec<usize>> {
-        &self.container_mapping
     }
 }

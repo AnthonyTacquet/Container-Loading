@@ -1,5 +1,6 @@
 use crate::globals::orientation::Orientation;
 
+#[derive(Clone)]
 pub struct Edge {
     source_node_id: usize,
     target_node_id: usize,

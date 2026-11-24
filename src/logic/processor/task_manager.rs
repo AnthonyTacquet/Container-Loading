@@ -1,135 +1,107 @@
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap, HashMap};
+use std::fmt;
+
 use crate::globals::demands::operation::Operation;
-use crate::globals::map::map::Map;
-use crate::globals::orientation::{turn_orientation, Orientation, orientation_to_axis_direction};
+use crate::globals::map::carrier::Carrier;
+use crate::globals::orientation::{orientation_to_axis_direction, Orientation};
+use crate::logic::graph::deman_pool::DemandPool;
 use crate::logic::graph::graph::Graph;
 use crate::logic::graph::traversal::Traversal;
 use crate::logic::processor::task::{Task, TaskType};
-use std::fmt;
-use crate::globals::map::carrier::Carrier;
 
 pub struct TaskManager<'a> {
-    operations: Vec<&'a Operation>,
+    demand_pools: BTreeMap<usize, DemandPool<'a>>, // crane id -> pool
+    schedule: BinaryHeap<Reverse<(i32, usize)>>,   // (carrier time, carrier id), earliest first
+    tasks: BTreeMap<usize, Vec<Task>>,             // carrier id -> its tasks
     traversal: Traversal<'a>,
-    tasks: Vec<Task>,
-    current_time: i32,
 }
 
 impl<'a> TaskManager<'a> {
-    pub fn new(operations: Vec<&'a Operation>, graph: &'a mut Graph, carrier: &'a Carrier) -> Self {
-        TaskManager {
-            operations,
-            traversal: Traversal::new(graph, carrier),
-            tasks: Vec::new(),
-            current_time: 0,
-        }
+    pub fn new(
+        graph: &'a Graph,
+        carriers: Vec<&'a mut Carrier>,
+        demand_pools: BTreeMap<usize, DemandPool<'a>>,
+        container_mapping: HashMap<usize, Vec<usize>>, // storage id -> container ids
+    ) -> Self {
+        let traversal = Traversal::new(graph, carriers, container_mapping);
+        let schedule = traversal
+            .get_carrier_ids()
+            .into_iter()
+            .map(|id| Reverse((0, id)))
+            .collect();
+
+        TaskManager { demand_pools, schedule, tasks: BTreeMap::new(), traversal }
     }
 
-    pub fn generate_tasks_and_process(&mut self) {
-        let mut previous_operation: Option<&Operation> = None;
-        for i in 0..self.operations.len() {
-            let operation = self.operations[i];
-            self.generate_task(operation, previous_operation);
-            previous_operation = Some(&operation);
-        }
+    fn traverse(&self, carrier_id: usize, operation: &Operation) -> i32 {
+        // Travel to node closer to destination
 
-        // Move out of the dispatch zone, just to node 0 TODO: make it more robust
-        self.visit_waiting_node()
+     
+
+        0
     }
 
-    fn generate_task(&mut self, operation: &Operation, previous_operation: Option<&Operation>) {
-        // When had to load onto dispatch and now have to unload, first visit waiting node
-        if let Some(previous_operation) = previous_operation {
-            if matches!(previous_operation, Operation::Load { .. }) && matches!(operation, Operation::Unload { .. }) {
-                self.visit_waiting_node()
+    // Return -1 if carrier has no tasks anymore, or returns its new schedule time
+    fn generate_next_task_for_carrier(&self, carrier_id: usize) -> i32 {
+        // Find a carrier's assigned crane id
+        let o_crane_id = self.traversal.get_carrier_crane_id(carrier_id);
+
+        if let Some(crane_id) = o_crane_id {
+            let o_demand_pool = self.demand_pools.get(&crane_id);
+
+            // Get is current operation or request a new one
+            if let Some(demand_pool) = o_demand_pool {
+                let operation = demand_pool.get_current_operation(crane_id);
+
+                if let Some(operation) = operation {
+                    // TODO
+
+                    // Request a traversal to destination
+                    let time = self.traverse(carrier_id, operation);
+
+                    return 100
+                }
+
+                return -1
+            }
+
+        }
+
+        panic!("Crane not found")
+    }
+    pub fn generate_tasks_and_process(&mut self) -> Result<(), String> {
+        // WHILE LOOP
+        while !self.schedule.is_empty() {
+            // Take the carrier with the lowest carrier time
+            let peek = self.schedule.peek();
+
+            if let Some(rev) = peek {
+                let carrier_id = rev.0.1;
+
+                // Generate ONE task
+                let new_schedule_time = self.generate_next_task_for_carrier(carrier_id);
+
+                if new_schedule_time == -1 {
+                    continue
+                }
+
+                self.schedule.push(Reverse((new_schedule_time, carrier_id)));
             }
         }
 
-        if let Operation::Unload { discharge_id, container_id, storage_id } = operation {
-            self.traverse(self.traversal.translate_discharge_to_node(*discharge_id));
-            self.load(*container_id, false);
-            self.traverse(self.traversal.translate_storage_to_node(*storage_id));
-            self.unload(true);
-        }
-        if let Operation::Load { container_id, discharge_id } = operation {
-            self.traverse(self.traversal.translate_container_to_node(*container_id));
-            self.load(*container_id, true);
-            self.traverse(self.traversal.translate_discharge_to_node(*discharge_id));
-            self.unload(false);
-        }
-    }
-    fn visit_waiting_node(&mut self) {
-        // Get closest waiting node
-        let node_id = self.traversal.get_waiting_node();
-
-        // traverse
-        self.traverse(node_id)
+        Ok(())
     }
 
-    fn traverse(&mut self, destination: usize) {
-        self.traversal.solve(destination);
-
-        // Each iteration is one node-to-node movement; ends when current has no parent
-        while let Some(parent) = self.traversal.get_parent() {
-            let path_dir = self.traversal.get_next_path_direction().unwrap();
-            let car_dir = *self.traversal.get_carrier_direction();
-
-            let direction = self.turn_from_to_and_move_direction(car_dir, path_dir);
-
-            let distance = self.traversal.get_absolute_distance();
-            self.tasks.push(Task::new(self.current_time, TaskType::Move { units: distance * direction }));
-            self.current_time += distance;
-
-            // If direction is -1, the carrier did not move direction but instead drove backwards
-            if direction == -1 {
-                self.traversal.advance(car_dir);
-            } else {
-                self.traversal.advance(path_dir);
-            }
-        }
-    }
-
-    fn load(&mut self, container_id: usize, from_storage: bool) {
-        self.tasks.push(Task::new(self.current_time, TaskType::Load));
-        self.traversal.load(container_id, from_storage).unwrap();
-        self.current_time += 1;
-    }
-
-    fn unload(&mut self, at_storage_unit: bool) {
-        self.tasks.push(Task::new(self.current_time, TaskType::Unload));
-        self.traversal.unload(at_storage_unit).unwrap();
-        self.current_time += 1;
-    }
-
-    fn turn_from_to_and_move_direction(&mut self, from: Orientation, to: Orientation) -> i32 {
-        // Same orientation return 1
-        if from == to {
-            return 1;
-        }
-
-        // Same direction but not the same orientation, return -1
-        if orientation_to_axis_direction(from) == orientation_to_axis_direction(to) {
-            return -1;
-        }
-
-        self.tasks.push(Task::new(
-            self.current_time,
-            TaskType::Face { orientation: to },
-        ));
-        self.current_time += 1;
-
-        1
-    }
-
-    pub fn get_tasks(&self) -> &Vec<Task> {
-        &self.tasks
-    }
 }
 
 impl fmt::Debug for TaskManager<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "Tasks:")?;
-        for task in &self.tasks {
-            writeln!(f, "  {:?}", task)?;
+        for (carrier_id, tasks) in &self.tasks {
+            writeln!(f, "Carrier {carrier_id} tasks:")?;
+            for task in tasks {
+                writeln!(f, "  {:?}", task)?;
+            }
         }
         Ok(())
     }

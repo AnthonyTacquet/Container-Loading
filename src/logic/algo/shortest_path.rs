@@ -47,6 +47,10 @@ impl<'a> Dijkstra<'a> {
         self.graph
     }
 
+    pub fn set_graph(&self) -> &Graph {
+        &self.graph
+    }
+
     pub fn get_graph_mut(&mut self) -> &mut Graph {
         self.graph
     }

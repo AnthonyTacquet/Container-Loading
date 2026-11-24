@@ -4,6 +4,7 @@ use crate::globals::map::coordinate::Coordinate;
 
 
 #[derive(Debug)]
+#[derive(Clone)]
 pub enum NodeType {
     Storage { id: usize },
     DispatchZone { id: usize, crane: usize },
@@ -24,10 +25,11 @@ impl fmt::Display for NodeType {
 }
 
 enum NodeState {
-    Wait,
-    Go
+    Locked { by_id: usize},
+    Unlocked,
 }
 
+#[derive(Clone)]
 pub struct Node {
     node_id: usize,
     node_type: NodeType,

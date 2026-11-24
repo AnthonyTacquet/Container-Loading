@@ -5,11 +5,14 @@ pub struct Carrier {
     id: usize,
     assignment: usize,
     bl_coords: Coordinate,
+    orientation: Orientation,
+    current_node_position: usize,
+    container_id: Option<usize>,
 }
 
 impl Carrier {
     pub fn new(id: usize, assignment: usize, bl_coords: Coordinate) -> Self {
-        Carrier { id, assignment, bl_coords }
+        Carrier { id, assignment, bl_coords, orientation: Orientation::South, current_node_position: 0, container_id: None }
     }
     
     pub fn get_coords(&self) -> &Coordinate {
@@ -26,5 +29,29 @@ impl Carrier {
 
     pub fn get_assignment(&self) -> usize {
         self.assignment
+    }
+    
+    pub fn get_orientation(&self) -> Orientation {
+        self.orientation
+    }
+    
+    pub fn get_current_node_position(&self) -> usize {
+        self.current_node_position
+    }
+    
+    pub fn set_current_node_position(&mut self, position: usize) {
+        self.current_node_position = position;
+    }
+    
+    pub fn set_orientation(&mut self, orientation: Orientation) {
+        self.orientation = orientation;
+    }
+    
+    pub fn get_container_id(&self) -> Option<usize> {
+        self.container_id
+    }
+    
+    pub fn set_container_id(&mut self, container_id: Option<usize>) {
+        self.container_id = container_id;
     }
 }

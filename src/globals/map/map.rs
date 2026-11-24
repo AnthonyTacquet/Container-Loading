@@ -50,7 +50,7 @@ impl Map{
         self.carriers = carriers;
     }
 
-    pub fn get_carriers(&self) -> &Vec<Carrier>{
+    pub fn get_carriers(&self) -> &Vec<Carrier> {
         &self.carriers
     }
 

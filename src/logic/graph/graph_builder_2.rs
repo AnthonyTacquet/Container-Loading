@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use crate::globals::map::coordinate::Coordinate;
 use crate::globals::map::discharge::Discharge;
@@ -11,11 +11,16 @@ use crate::logic::graph::node::{Node, NodeType};
 pub struct GraphBuilder2<'a> {
     graph: Graph,
     map: &'a Map,
+    container_mapping: HashMap<usize, Vec<usize>>
 }
 
 impl<'a> GraphBuilder2<'a> {
     pub fn new(map: &'a Map) -> GraphBuilder2 {
-        GraphBuilder2 { graph: Graph::new(), map }
+        GraphBuilder2 {
+            graph: Graph::new(),
+            map,
+            container_mapping: HashMap::new()
+        }
     }
 
     fn create_storage_nodes(&mut self) {
@@ -38,7 +43,7 @@ impl<'a> GraphBuilder2<'a> {
 
             // Add containers to storage
             for container in storage.get_containers() {
-                self.graph.add_container_to_storage(storage.get_id(), container.get_id());
+                self.container_mapping.entry(storage.get_id()).or_default().push(container.get_id());
             }
         }
     }
@@ -234,5 +239,9 @@ impl<'a> GraphBuilder2<'a> {
         self.create_nodes();
         self.create_edges();
         self.graph
+    }
+
+    pub fn get_container_mapping(&self) -> &HashMap<usize, Vec<usize>> {
+        &self.container_mapping
     }
 }
