@@ -2,13 +2,11 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use std::fmt;
 
-use crate::globals::demands::operation::Operation;
 use crate::globals::map::carrier::Carrier;
-use crate::globals::orientation::{orientation_to_axis_direction, Orientation};
-use crate::logic::graph::deman_pool::DemandPool;
 use crate::logic::graph::graph::Graph;
-use crate::logic::graph::traversal::Traversal;
+use crate::logic::processor::deman_pool::{DemandPool, SubOperation};
 use crate::logic::processor::task::{Task, TaskType};
+use crate::logic::processor::traversal::Traversal;
 
 pub struct TaskManager<'a> {
     demand_pools: BTreeMap<usize, DemandPool<'a>>, // crane id -> pool
@@ -34,54 +32,100 @@ impl<'a> TaskManager<'a> {
         TaskManager { demand_pools, schedule, tasks: BTreeMap::new(), traversal }
     }
 
-    fn traverse(&self, carrier_id: usize, operation: &Operation) -> i32 {
+    // The bool indicates wether the operation was completed
+    fn traverse(&mut self, carrier_id: usize, s_operation: &SubOperation, current_time: i32) -> (i32, bool) {
         // Travel to node closer to destination
+        let mut temp_time = current_time;
+        let mut completed = false;
+        let o_step = self.traversal.traverse(carrier_id, s_operation);
 
+        if let Some(step) = o_step {
+            if let Some(face) = step.get_face() {
+                self.tasks.entry(carrier_id).or_default().push(Task::new(
+                    temp_time,
+                    TaskType::Face { orientation: face.clone() }
+                ));
+                temp_time += 1;
+            }
+
+            self.tasks.entry(carrier_id).or_default().push(Task::new(
+               temp_time,
+               TaskType::Move { units: step.get_distance() * (if step.get_reverse() {-1} else {1}) }
+            ));
+
+            temp_time += step.get_distance();
+
+            return (temp_time, completed)
+        }
      
+        // If None was returned then the carrier is either on a waiting node or in a load/unload area
+        match s_operation {
+            SubOperation::DriveAndDropOff { .. } =>
+                {
+                    self.tasks.entry(carrier_id).or_default().push(Task::new(
+                       temp_time,
+                       TaskType::Unload
+                    ));
+                    temp_time += 1;
+                    completed = true
+                },
+            SubOperation::DriveAndPickUp { .. } =>
+                {
+                    self.tasks.entry(carrier_id).or_default().push(Task::new(
+                        temp_time,
+                        TaskType::Load
+                    ));
+                    temp_time += 1;
+                    completed = true
+                }
+            // If visit waiting zone, then the subopration was completed
+            _ => {completed = true}
+        }
 
-        0
+        (temp_time, completed)
     }
 
     // Return -1 if carrier has no tasks anymore, or returns its new schedule time
-    fn generate_next_task_for_carrier(&self, carrier_id: usize) -> i32 {
-        // Find a carrier's assigned crane id
-        let o_crane_id = self.traversal.get_carrier_crane_id(carrier_id);
+    fn generate_next_task_for_carrier(&mut self, carrier_id: usize, current_time: i32) -> i32 {
+        let Some(crane_id) = self.traversal.get_carrier_crane_id(carrier_id) else {
+            panic!("Crane not found");
+        };
 
-        if let Some(crane_id) = o_crane_id {
-            let o_demand_pool = self.demand_pools.get(&crane_id);
+        // Clone so the borrow of self.demand_pools ends here
+        let operation = match self.demand_pools.get_mut(&crane_id) {
+            Some(pool) => pool.get_current_operation(crane_id).cloned(),
+            None => return -1,
+        };
 
-            // Get is current operation or request a new one
-            if let Some(demand_pool) = o_demand_pool {
-                let operation = demand_pool.get_current_operation(crane_id);
+        let Some(operation) = operation else {
+            return -1;
+        };
 
-                if let Some(operation) = operation {
-                    // TODO
+        let (time, finished) = self.traverse(carrier_id, &operation, current_time);
 
-                    // Request a traversal to destination
-                    let time = self.traverse(carrier_id, operation);
-
-                    return 100
-                }
-
-                return -1
+        if finished {
+            if let Some(pool) = self.demand_pools.get_mut(&crane_id) {
+                pool.pop_current_operation(crane_id);
             }
-
         }
 
-        panic!("Crane not found")
+        time
     }
+
     pub fn generate_tasks_and_process(&mut self) -> Result<(), String> {
         // WHILE LOOP
         while !self.schedule.is_empty() {
             // Take the carrier with the lowest carrier time
-            let peek = self.schedule.peek();
+            let pop = self.schedule.pop();
 
-            if let Some(rev) = peek {
+            if let Some(rev) = pop {
                 let carrier_id = rev.0.1;
+                let current_time = rev.0.0;
 
-                // Generate ONE task
-                let new_schedule_time = self.generate_next_task_for_carrier(carrier_id);
+                // Generate tasks for one step
+                let new_schedule_time = self.generate_next_task_for_carrier(carrier_id, current_time);
 
+                // If no tasks for carrier, don't add carrier to schedule again
                 if new_schedule_time == -1 {
                     continue
                 }
@@ -93,6 +137,9 @@ impl<'a> TaskManager<'a> {
         Ok(())
     }
 
+    pub fn get_tasks(&self) -> &BTreeMap<usize, Vec<Task>> {
+        &self.tasks
+    }
 }
 
 impl fmt::Debug for TaskManager<'_> {

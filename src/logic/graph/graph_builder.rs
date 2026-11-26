@@ -8,15 +8,15 @@ use crate::logic::graph::edge::Edge;
 use crate::logic::graph::graph::Graph;
 use crate::logic::graph::node::{Node, NodeType};
 
-pub struct GraphBuilder2<'a> {
+pub struct GraphBuilder<'a> {
     graph: Graph,
     map: &'a Map,
     container_mapping: HashMap<usize, Vec<usize>>
 }
 
-impl<'a> GraphBuilder2<'a> {
-    pub fn new(map: &'a Map) -> GraphBuilder2 {
-        GraphBuilder2 {
+impl<'a> GraphBuilder<'a> {
+    pub fn new(map: &'a Map) -> GraphBuilder {
+        GraphBuilder {
             graph: Graph::new(),
             map,
             container_mapping: HashMap::new()
@@ -235,10 +235,10 @@ impl<'a> GraphBuilder2<'a> {
         self.create_horizontal_edges();
     }
 
-    pub fn build(mut self) -> Graph {
+    pub fn build(&mut self) -> Graph {
         self.create_nodes();
         self.create_edges();
-        self.graph
+        self.graph.clone()
     }
 
     pub fn get_container_mapping(&self) -> &HashMap<usize, Vec<usize>> {

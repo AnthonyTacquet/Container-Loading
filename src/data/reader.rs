@@ -80,4 +80,8 @@ impl Reader {
     pub fn get_map(&self) -> &Map {
         &self.map
     }
+    
+    pub fn take_map(&mut self) -> Map {
+        std::mem::replace(&mut self.map, Map::new())
+    }
 }

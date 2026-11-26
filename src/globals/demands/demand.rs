@@ -18,4 +18,8 @@ impl Demand {
     pub fn get_ships(&self) -> &Vec<Ship> {
         &self.ships
     }
+
+    pub fn get_id(&self) -> i32 {
+        self.id
+    }
 }

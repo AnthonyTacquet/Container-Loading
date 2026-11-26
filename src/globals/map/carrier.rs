@@ -1,6 +1,7 @@
 use crate::globals::map::coordinate::Coordinate;
 use crate::globals::orientation::Orientation;
 
+#[derive(Clone)]
 pub struct Carrier {
     id: usize,
     assignment: usize,

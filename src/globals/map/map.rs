@@ -54,6 +54,10 @@ impl Map{
         &self.carriers
     }
 
+    pub fn take_carriers(&mut self) -> Vec<Carrier> {
+        std::mem::take(&mut self.carriers)
+    }
+
     pub fn set_demands(&mut self, demands: Vec<Demand>){
         self.demands = demands;
     }

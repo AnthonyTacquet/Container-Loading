@@ -1,53 +1,107 @@
 carrier 0
-0 move 4
-4 move 4
-8 move 61
-69 face right
-70 move 3
-73 move 1
-74 move 2
-76 face up
-77 move 61
-138 move 4
-142 load
-142 move -4
-146 move -61
-207 face left
-208 move 2
-210 unload
-210 move -2
-212 face up
-213 move 61
-274 move 4
-278 move 4
-282 load
-282 move -4
-286 move -4
-290 move -61
-351 face left
-352 move 2
-354 unload
-354 move 1
-355 face up
-356 move 61
-417 move 4
-421 move 4
-425 load
-425 move -4
-429 move -4
-433 move -61
-494 face right
-495 move 1
-496 unload
-496 move -1
-497 face up
-498 move 61
-559 load
-559 move -61
-620 face right
-621 move 1
-622 unload
-622 move -1
-623 move -3
-626 face up
-627 move 61
+0 move -8
+8 face right
+9 move 3
+12 move 3
+15 face down
+16 move 8
+24 move 4
+28 load
+29 move 4
+33 move 8
+41 move 8
+49 move 8
+57 move 8
+65 move 8
+73 move 8
+81 move 8
+89 move 5
+94 face left
+95 move 2
+97 unload
+98 move 1
+99 face down
+100 move 8
+108 move -8
+116 move -5
+121 move -8
+129 move -8
+137 move -8
+145 move -8
+153 move -8
+161 move -8
+169 face right
+170 move 3
+173 face up
+174 move 8
+182 move 4
+186 move 4
+190 load
+191 move -4
+195 move -4
+199 move -8
+207 move -8
+215 move -8
+223 move -8
+231 move -8
+239 move -8
+247 move -8
+255 move -5
+260 face left
+261 move 2
+263 unload
+264 move 1
+265 face down
+266 move 8
+274 move -8
+282 move -5
+287 move -8
+295 move -8
+303 move -8
+311 move -8
+319 move -8
+327 move -8
+335 move -8
+343 move -4
+347 move -4
+351 load
+352 move 4
+356 move 4
+360 move 8
+368 move 8
+376 move 8
+384 move 8
+392 move 8
+400 move 8
+408 move 8
+416 move 5
+421 face right
+422 move 1
+423 unload
+424 move -1
+425 face down
+426 move 8
+434 move -8
+442 move -5
+447 move -8
+455 move -8
+463 move -8
+471 move -8
+479 move -8
+487 move -8
+495 move -8
+503 load
+504 move 8
+512 move 8
+520 move 8
+528 move 8
+536 move 8
+544 move 8
+552 move 8
+560 move 5
+565 face right
+566 move 1
+567 unload
+568 move -1
+569 face down
+570 move 8
