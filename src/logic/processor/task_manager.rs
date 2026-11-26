@@ -93,7 +93,7 @@ impl<'a> TaskManager<'a> {
 
         // Clone so the borrow of self.demand_pools ends here
         let operation = match self.demand_pools.get_mut(&crane_id) {
-            Some(pool) => pool.get_current_operation(crane_id).cloned(),
+            Some(pool) => pool.get_current_operation(carrier_id).cloned(),
             None => return -1,
         };
 
@@ -105,7 +105,7 @@ impl<'a> TaskManager<'a> {
 
         if finished {
             if let Some(pool) = self.demand_pools.get_mut(&crane_id) {
-                pool.pop_current_operation(crane_id);
+                pool.pop_current_operation(carrier_id);
             }
         }
 

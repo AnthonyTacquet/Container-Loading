@@ -15,6 +15,7 @@ impl<'a> GraphTranslation<'a> {
     }
 
     pub fn translate_operation(&self, operation: &Operation, crane_id: usize) -> VecDeque<SubOperation> {
+        println!("{:?}", operation);
         let mut queue: VecDeque<SubOperation> = VecDeque::new();
         match operation {
             Operation::Load { discharge_id, container_id } => {

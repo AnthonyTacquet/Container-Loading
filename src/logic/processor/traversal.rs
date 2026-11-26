@@ -121,9 +121,15 @@ impl<'a> Traversal<'a> {
     }
 
     fn unload_container_from_carrier(&mut self, current_node: usize, carrier_id: usize) {
+        eprintln!("UNLOAD carrier {carrier_id} at node {current_node}");
+
         let container_id = self.carriers
             .get(carrier_id).unwrap()
             .get_container_id().unwrap();
+
+        self.carriers
+            .get_mut(carrier_id).unwrap()
+            .set_container_id(None);
 
         self.container_mapping
             .entry(current_node)
@@ -131,6 +137,8 @@ impl<'a> Traversal<'a> {
     }
 
     fn load_container_onto_carrier(&mut self, current_node: usize, carrier_id: usize, container_id: usize) {
+        eprintln!("LOAD carrier {carrier_id} container {container_id} at node {current_node}");
+
         // Can only pop if the container was on a storage area, not on a dispatch area
         let entry = self.container_mapping
             .entry(current_node)
@@ -142,6 +150,10 @@ impl<'a> Traversal<'a> {
 
         let carrier = self.carriers
             .get_mut(carrier_id).unwrap();
+
+        if carrier.get_container_id() != None {
+            panic!("Cannot load container onto carrier, carrier already carrying a container");
+        }
 
         carrier.set_container_id(Some(container_id));
     }
