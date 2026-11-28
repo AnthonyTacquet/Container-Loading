@@ -30,3 +30,6 @@ rustc-ice-*.txt
 
 # Jetbrains
 .idea/
+
+# Perf data
+perf.*

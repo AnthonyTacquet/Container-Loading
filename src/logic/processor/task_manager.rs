@@ -79,6 +79,11 @@ impl<'a> TaskManager<'a> {
                     completed = true
                 }
             // If visit waiting zone, then the subopration was completed
+            SubOperation::Wait { timeout} =>
+                {
+                    temp_time += timeout;
+                    completed = true
+                }
             _ => {completed = true}
         }
 

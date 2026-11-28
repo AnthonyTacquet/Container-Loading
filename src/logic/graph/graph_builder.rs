@@ -176,7 +176,7 @@ impl<'a> GraphBuilder<'a> {
 
         for x in discrete_x {
             // Get all nodes with x as x coordinate
-            let mut x_nodes: Vec<&&Node> = nodes.iter()
+            let mut x_nodes: Vec<&Node> = nodes.iter()
                 .filter(|node| node.get_coords().get_x() == x)
                 .collect();
 
@@ -209,7 +209,7 @@ impl<'a> GraphBuilder<'a> {
 
         for y in discrete_y {
             // Get all nodes with y as y coordinate
-            let mut y_nodes: Vec<&&Node> = nodes.iter()
+            let mut y_nodes: Vec<&Node> = nodes.iter()
                 .filter(|node| node.get_coords().get_y() == y)
                 .collect();
 

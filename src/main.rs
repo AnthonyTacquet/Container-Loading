@@ -8,7 +8,6 @@ use std::path::Path;
 
 use data::reader::Reader;
 use data::writer::Writer;
-use globals::demands::operation::Operation;
 use logic::graph::graph_builder::GraphBuilder;
 use logic::graph::graph_translator::GraphTranslation;
 use logic::processor::deman_pool::DemandPool;
@@ -43,11 +42,8 @@ fn run(name: &str) -> Result<(), String> {
     // One demand pool per crane: all operations of all its ships, in order
     let mut demand_pools: BTreeMap<usize, DemandPool> = BTreeMap::new();
     for demand in map.get_demands() {
-        let operations: Vec<&Operation> = demand.get_ships().iter()
-            .flat_map(|ship| ship.get_operations().iter())
-            .collect();
-        let crane_id = demand.get_id() as usize;
-        demand_pools.insert(crane_id, DemandPool::new(crane_id, operations, &translation));
+        let crane_id = demand.get_id();
+        demand_pools.insert(crane_id, DemandPool::new(crane_id, demand.get_ships(), &translation));
     }
 
     let mut manager = TaskManager::new(&graph, carriers.iter_mut().collect(), demand_pools, container_mapping);

@@ -152,7 +152,7 @@ impl Parser {
                     .split_whitespace()
                     .collect();
 
-                let id = split[2].parse::<i32>().unwrap();
+                let id = split[2].parse::<usize>().unwrap();
 
                 let split_ship: Vec<i32> = input[i+1]
                     .split_whitespace()

@@ -177,6 +177,7 @@ impl<'a> Traversal<'a> {
             },
             SubOperation::DriveAndDropOff { destination_node, .. } => destination_node.clone(),
             SubOperation::VisitWaitingZone => self.closest_waiting_node(carrier_id), // TODO store this value or something
+            SubOperation::Wait { timeout} => return None
         };
 
         // Solve for destination node

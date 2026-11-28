@@ -2,13 +2,13 @@ use crate::globals::demands::ship::Ship;
 
 #[derive(Debug)]
 pub struct Demand {
-    id: i32,
+    id: usize,
     ship_count: i32,
     ships: Vec<Ship>,
 }
 
 impl Demand {
-    pub fn new(id: i32, ship_count: i32) -> Self {
+    pub fn new(id: usize, ship_count: i32) -> Self {
         Demand{id, ship_count, ships: Vec::new()}
     }
 
@@ -19,7 +19,7 @@ impl Demand {
         &self.ships
     }
 
-    pub fn get_id(&self) -> i32 {
+    pub fn get_id(&self) -> usize {
         self.id
     }
 }

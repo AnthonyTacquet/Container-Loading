@@ -25,8 +25,8 @@ impl Graph {
         self.nodes.push(node);
     }
 
-    pub fn get_nodes(&self) -> Vec<&Node> {
-        self.nodes.iter().collect()
+    pub fn get_nodes(&self) -> &Vec<Node> {
+        &self.nodes
     }
 
     pub fn get_nodes_mut(&mut self) -> Vec<&mut Node> {
