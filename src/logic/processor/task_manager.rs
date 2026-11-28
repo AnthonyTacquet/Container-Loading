@@ -33,7 +33,7 @@ impl<'a> TaskManager<'a> {
     }
 
     // The bool indicates wether the operation was completed
-    fn traverse(&mut self, carrier_id: usize, s_operation: &SubOperation, current_time: i32) -> (i32, bool) {
+    fn traverse(&mut self, carrier_id: usize, crane_id: usize, s_operation: &SubOperation, current_time: i32) -> (i32, bool) {
         // Travel to node closer to destination
         let mut temp_time = current_time;
         let mut completed = false;
@@ -57,6 +57,22 @@ impl<'a> TaskManager<'a> {
 
             return (temp_time, completed)
         }
+
+        // Check if this is the last suboperation of the operation
+        // If so check if allowed to finish the operation
+
+        let pool = self.demand_pools.get_mut(&crane_id).unwrap();
+        let is_final_action = matches!(
+            s_operation,
+            SubOperation::DriveAndPickUp { .. } | SubOperation::DriveAndDropOff { .. }
+        ) && pool.is_last_sub_operation(carrier_id);
+
+        if is_final_action && !pool.can_finish_current_operation(carrier_id) {
+            pool.push_front_current_operation(carrier_id, SubOperation::Wait { timeout: 10 });
+            pool.push_front_current_operation(carrier_id, SubOperation::VisitWaitingZone {});
+
+            return (current_time, false)
+        }
      
         // If None was returned then the carrier is either on a waiting node or in a load/unload area
         match s_operation {
@@ -66,15 +82,17 @@ impl<'a> TaskManager<'a> {
                        temp_time,
                        TaskType::Unload
                     ));
+                    self.traversal.unload_container_from_carrier(carrier_id);
                     temp_time += 1;
                     completed = true
                 },
-            SubOperation::DriveAndPickUp { .. } =>
+            SubOperation::DriveAndPickUp { container_id, .. } =>
                 {
                     self.tasks.entry(carrier_id).or_default().push(Task::new(
                         temp_time,
                         TaskType::Load
                     ));
+                    self.traversal.load_container_onto_carrier(carrier_id, *container_id);
                     temp_time += 1;
                     completed = true
                 }
@@ -106,7 +124,7 @@ impl<'a> TaskManager<'a> {
             return -1;
         };
 
-        let (time, finished) = self.traverse(carrier_id, &operation, current_time);
+        let (time, finished) = self.traverse(carrier_id, crane_id, &operation, current_time.clone());
 
         if finished {
             if let Some(pool) = self.demand_pools.get_mut(&crane_id) {

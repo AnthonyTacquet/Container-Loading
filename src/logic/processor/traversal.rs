@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-
+use std::thread::current;
 use crate::globals::map::carrier::Carrier;
 use crate::globals::orientation::{flip_orientation, Orientation};
 use crate::logic::algo::shortest_path::Dijkstra;
@@ -120,7 +120,8 @@ impl<'a> Traversal<'a> {
             .get_node_id()
     }
 
-    fn unload_container_from_carrier(&mut self, current_node: usize, carrier_id: usize) {
+    pub fn unload_container_from_carrier(&mut self, carrier_id: usize) {
+        let current_node = self.carriers.get(carrier_id).unwrap().get_current_node_position();
         eprintln!("UNLOAD carrier {carrier_id} at node {current_node}");
 
         let container_id = self.carriers
@@ -136,7 +137,8 @@ impl<'a> Traversal<'a> {
             .or_default().push(container_id);
     }
 
-    fn load_container_onto_carrier(&mut self, current_node: usize, carrier_id: usize, container_id: usize) {
+    pub fn load_container_onto_carrier(&mut self, carrier_id: usize, container_id: usize) {
+        let current_node = self.carriers.get(carrier_id).unwrap().get_current_node_position();
         eprintln!("LOAD carrier {carrier_id} container {container_id} at node {current_node}");
 
         // Can only pop if the container was on a storage area, not on a dispatch area
@@ -185,23 +187,11 @@ impl<'a> Traversal<'a> {
 
         let o_carrier = self.carriers.get_mut(carrier_id);
 
-        // TODO: This can possibly be doe in other method
-        // TODO: And not called from inside this method, but called from task_manager
         if let Some(carrier) = o_carrier {
             let current_node_id = carrier.get_current_node_position();
 
-            // Return none if we are at the destination
             if current_node_id == destination_node {
-                match operation {
-                    SubOperation::DriveAndPickUp { container_id, .. } => {
-                        self.load_container_onto_carrier(current_node_id, carrier_id, container_id.clone());
-                    },
-                    SubOperation::DriveAndDropOff { .. } => {
-                        self.unload_container_from_carrier(current_node_id, carrier_id);
-                    },
-                    _ => {}
-                }
-                return None
+                return None;
             }
 
             // Parent should normally not be null, only if it's the destination node, but we checked this earlier,
@@ -227,8 +217,6 @@ impl<'a> Traversal<'a> {
                 distance,
                 reverse,
             ))
-
-
         }
 
         panic!("Carrier not found")

@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::Duration;
 use crate::globals::demands::operation::Operation;
 use crate::globals::demands::ship::Ship;
@@ -19,6 +19,8 @@ pub struct DemandPool<'a> {
     operations: VecDeque<&'a Operation>,
     ships: VecDeque<&'a Ship>,
     assigned_operation: BTreeMap<usize, VecDeque<SubOperation>>,
+    operation_id_window: (usize, usize), // Lowest active operation, highest active operation
+    assigned_operation_id: HashMap<usize, usize>, // Carrier id, mapped to current operation
     graph_translation: &'a GraphTranslation<'a>
 }
 
@@ -26,6 +28,8 @@ impl<'a> DemandPool<'a> {
     pub fn new(crane_id: usize, ships: &'a Vec<Ship>, graph_translation: &'a GraphTranslation<'a>) -> Self {
         DemandPool {
             crane_id,
+            operation_id_window: (1, 0),
+            assigned_operation_id: HashMap::new(),
             ships: ships.iter().collect(),
             operations: VecDeque::new(),
             assigned_operation: BTreeMap::new(),
@@ -46,12 +50,35 @@ impl<'a> DemandPool<'a> {
         self.assigned_operation.get_mut(&carrier_id).unwrap().pop_front();
 
         if self.assigned_operation.get(&carrier_id).unwrap().is_empty() {
+            if self.assigned_operation_id.remove(&carrier_id).is_some() {
+                self.operation_id_window.0 += 1;
+            }
             self.get_new_assignment(carrier_id);
         }
     }
 
+    // Returns falls if the current operation is preceded by another operation that has not finished yet
+    pub fn can_finish_current_operation(&self, carrier_id: usize) -> bool {
+        let Some(current) = self.assigned_operation_id.get(&carrier_id) else {
+            return true;
+        };
+
+        let lowest = self.assigned_operation_id.values().min().unwrap();
+
+        // true = must wait, because a lower operation is still in flight
+        current == lowest
+    }
+
+    pub fn push_front_current_operation(&mut self, carrier_id: usize, operation: SubOperation) {
+        self.assigned_operation.get_mut(&carrier_id).unwrap().push_front(operation);
+    }
+
+    pub fn is_last_sub_operation(&self, carrier_id: usize) -> bool {
+        self.assigned_operation.get(&carrier_id).map_or(false, |q| q.len() == 1)
+    }
+
     fn try_enter_new_shipment(&mut self) -> bool {
-        if self.assigned_operation.is_empty() {
+        if self.assigned_operation_id.is_empty() {
             let ship = self.ships.pop_front();
 
             if let Some(ship) = ship {
@@ -59,7 +86,7 @@ impl<'a> DemandPool<'a> {
                     self.operations.push_back(op);
                 }
             }
-            
+
             // If no ships also return true
             return true
         }
@@ -69,6 +96,11 @@ impl<'a> DemandPool<'a> {
 
     // Set a new Operation for the carrier or none if no operation left
     fn get_new_assignment(&mut self, carrier_id: usize) {
+        eprintln!(
+            "pool crane {}: carrier {carrier_id} wants work | ops_left={} ships_left={} in_flight={:?} window={:?}",
+            self.crane_id, self.operations.len(), self.ships.len(),
+            self.assigned_operation_id, self.operation_id_window
+        );
         if self.operations.is_empty()  {
             // entering new shimpment fails, then wait
 
@@ -77,6 +109,7 @@ impl<'a> DemandPool<'a> {
                 sub_operations.push_back(SubOperation::VisitWaitingZone);
                 sub_operations.push_back(SubOperation::Wait { timeout: 10 });
                 self.assigned_operation.insert(carrier_id, sub_operations);
+                return;
             }
         }
 
@@ -86,6 +119,11 @@ impl<'a> DemandPool<'a> {
             let sub_operations = self.graph_translation.translate_operation(&operation, self.crane_id);
 
             self.assigned_operation.insert(carrier_id, sub_operations);
+
+            // Set assignment ids
+            self.operation_id_window.1 = self.operation_id_window.1 + 1;
+            self.assigned_operation_id.insert(carrier_id, self.operation_id_window.1);
+
             return;
         }
 
