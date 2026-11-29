@@ -11,10 +11,7 @@
   - A carrier that is picking up a further container for ship x maybe arrive after a carrier is placing a container for ship x+1 already
 
 # TODO
-1. Fix shipment issue ordering, around time 600 for normal_basic_01 - DONE?
-   1.2. New Problem: All should be ordered
-2. Fix node locking 
-3. Fix carrier inside dispatch zone
-4. Fix parallel tracks collision (Hardest)
-5. Fix solve speed, slow for large/normal instances
-6. Add extra nodes in between storage unit sections
+1. Fix carrier inside dispatch zone 
+    1.1. Create special bubles for dispatch zones
+2. Fix solve speed, slow for large/normal instances - Has Improved
+3. Add extra nodes in between storage unit sections

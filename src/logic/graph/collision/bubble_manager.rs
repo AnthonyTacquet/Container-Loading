@@ -26,8 +26,8 @@ impl<'a> BubbleManager {
             let y = node.get_coords().get_y();
 
             let bubble_radius = match node.get_type() {
-                NodeType::DispatchZone { .. } => 4,
-                _ => 4
+                NodeType::DispatchZone { .. } => 6,
+                _ => 5
             };
 
             let sub_nodes = self.graph.get_nodes().iter()
