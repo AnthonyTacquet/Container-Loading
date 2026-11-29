@@ -74,7 +74,11 @@ impl<'a> DemandPool<'a> {
     }
 
     pub fn is_last_sub_operation(&self, carrier_id: usize) -> bool {
-        self.assigned_operation.get(&carrier_id).map_or(false, |q| q.len() == 1)
+        self.assigned_operation.get(&carrier_id).map_or(false, |q| {
+            q.iter()
+                .filter(|s| matches!(s, SubOperation::DriveAndPickUp { .. } | SubOperation::DriveAndDropOff { .. }))
+                .count() == 1
+        })
     }
 
     fn try_enter_new_shipment(&mut self) -> bool {

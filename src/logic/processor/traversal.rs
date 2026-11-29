@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 use std::thread::current;
+use rand::random;
 use crate::globals::map::carrier::Carrier;
 use crate::globals::orientation::{flip_orientation, Orientation};
 use crate::logic::algo::shortest_path::Dijkstra;
+use crate::logic::graph::collision::bubble_manager::BubbleManager;
 use crate::logic::graph::graph::Graph;
 use crate::logic::graph::node::{Node, NodeType};
 use crate::logic::processor::deman_pool::SubOperation;
@@ -12,11 +14,12 @@ pub struct Step {
     face: Option<Orientation>,
     distance: i32,
     reverse: bool,
+    wait: bool,
 }
 
 impl Step {
-    pub fn new(face: Option<Orientation>, distance: i32, reverse: bool) -> Step {
-        Step { face, distance, reverse }
+    pub fn new(face: Option<Orientation>, distance: i32, reverse: bool, wait: bool) -> Step {
+        Step { face, distance, reverse, wait }
     }
 
     pub fn get_face(&self) -> &Option<Orientation> {
@@ -30,6 +33,10 @@ impl Step {
     pub fn get_reverse(&self) -> bool {
         self.reverse
     }
+
+    pub fn get_wait(&self) -> bool {
+        self.wait
+    }
 }
 
 pub struct Traversal<'a> {
@@ -40,6 +47,8 @@ pub struct Traversal<'a> {
     container_mapping: HashMap<usize, Vec<usize>>,
     // Destination node -> copy of the graph with the shortest paths towards it.
     solved_graphs: HashMap<usize, Graph>,
+    // Manages locks
+    bubble_manager: BubbleManager,
 }
 
 impl<'a> Traversal<'a> {
@@ -54,11 +63,15 @@ impl<'a> Traversal<'a> {
             carrier.set_current_node_position(node_id);
         }
 
+        let mut man = BubbleManager::new(graph.clone());
+        man.create_bubbles();
+
         Traversal {
             template_graph: graph,
             carriers,
             container_mapping,
             solved_graphs: HashMap::new(),
+            bubble_manager: man
         }
     }
 
@@ -110,8 +123,10 @@ impl<'a> Traversal<'a> {
         let carrier = self.carriers.get(carrier_id).unwrap();
         let here = self.get_node(carrier.get_current_node_position()).unwrap().get_coords();
 
+        let blocked = self.bubble_manager.blocked_nodes_for(carrier_id);
+
         self.template_graph.get_nodes().iter()
-            .filter(|n| matches!(n.get_type(), NodeType::WaitZone))
+            .filter(|n| matches!(n.get_type(), NodeType::WaitZone) && !blocked.contains(&n.get_node_id()))
             .min_by_key(|n| {
                 let c = n.get_coords();
                 (c.get_x() - here.get_x()).abs() + (c.get_y() - here.get_y()).abs()
@@ -168,6 +183,47 @@ impl<'a> Traversal<'a> {
             .expect("container not found in any storage")
     }
 
+    fn try_and_lock_next_node(&mut self, carrier_id: usize, next_node: usize, destination_node: usize, current_node: usize) -> Option<usize> {
+        // Unlock previous nodes
+        self.bubble_manager.unlock_nodes(carrier_id);
+
+        // Try lock next_node and current_node
+        if !self.bubble_manager.try_and_lock_node(current_node, carrier_id) {
+            panic!("Cannot lock previous locked node");
+        }
+        let is_locked = self.bubble_manager.try_and_lock_node(next_node, carrier_id);
+
+        // If cannot lock
+        if !is_locked {
+            if random() {
+                return None;
+            }
+
+            let mut new_graph = self.bubble_manager.create_new_weighted_graph(carrier_id, current_node);
+
+            let alt = {
+                let mut sp = Dijkstra::new(&mut new_graph);
+                sp.solve(destination_node);
+
+                sp.get_graph()
+                    .get_node(current_node)
+                    .unwrap()
+                    .get_pi()
+            };
+
+            self.solved_graphs.insert(destination_node, new_graph);
+
+            return match alt {
+                Some(n) if n != next_node
+                    && !self.bubble_manager.blocked_nodes_for(carrier_id).contains(&n)
+                    && self.bubble_manager.try_and_lock_node(n, carrier_id) => Some(n),
+                _ => None,
+            };
+        }
+
+        Some(next_node)
+    }
+
     pub fn traverse(&mut self, carrier_id: usize, operation: &SubOperation) -> Option<Step> {
         let destination_node = match operation {
             SubOperation::DriveAndPickUp { destination_node, container_id } => {
@@ -190,15 +246,44 @@ impl<'a> Traversal<'a> {
         if let Some(carrier) = o_carrier {
             let current_node_id = carrier.get_current_node_position();
 
+            // If already at destination
             if current_node_id == destination_node {
+                // TODO check if generic, holds lock of previous node while waiting, causes problems
+                self.bubble_manager.unlock_nodes(carrier_id);
+                self.bubble_manager.try_and_lock_node(current_node_id, carrier_id);
+
                 return None;
             }
 
-            // Parent should normally not be null, only if it's the destination node, but we checked this earlier,
-            // or if not connected in the graph, this should not be possible, unless graphbuilder made a mistake
-            let next_node = self.solved_graphs.get(&destination_node)
+            let o_next_node = self.solved_graphs.get(&destination_node)
                 .unwrap().get_node(current_node_id)
-                .unwrap().get_pi().expect("no path to destination");
+                .unwrap().get_pi();
+
+            let Some(next_node) = o_next_node else {
+                return Some(Step::new(
+                    None,
+                    0,
+                    false,
+                    true
+                ))
+            };
+
+            let mut next_node = o_next_node.unwrap();
+
+            // Lock the next node, or choose other node to lock
+            let maybe_next = self.try_and_lock_next_node(carrier_id, next_node, destination_node, current_node_id);
+            if let Some(maybe_next) = maybe_next {
+                eprintln!("Carrier {:?} has new next node {:?}", carrier_id, maybe_next);
+                next_node = maybe_next;
+            } else {
+                eprintln!("Waiting for lock release {:?}", carrier_id);
+                return Some(Step::new(
+                    None,
+                    0,
+                    false,
+                    true,
+                ))
+            }
 
             let face_and_rev = self.face_and_reverse(carrier_id, current_node_id, next_node);
             let face = face_and_rev.0;
@@ -216,6 +301,7 @@ impl<'a> Traversal<'a> {
                 face,
                 distance,
                 reverse,
+                false
             ))
         }
 
