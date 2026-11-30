@@ -1,8 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::thread::current;
+use rand::random;
 use crate::globals::map::carrier::Carrier;
 use crate::globals::orientation::{flip_orientation, Orientation};
 use crate::logic::algo::shortest_path::Dijkstra;
+use crate::logic::graph::collision::bubble_manager::BubbleManager;
 use crate::logic::graph::graph::Graph;
 use crate::logic::graph::node::{Node, NodeType};
 use crate::logic::processor::deman_pool::SubOperation;
@@ -12,11 +14,18 @@ pub struct Step {
     face: Option<Orientation>,
     distance: i32,
     reverse: bool,
+    wait: bool,
+}
+
+enum NextNodeResult {
+    Locked,
+    Rerouted(VecDeque<usize>),
+    Wait,
 }
 
 impl Step {
-    pub fn new(face: Option<Orientation>, distance: i32, reverse: bool) -> Step {
-        Step { face, distance, reverse }
+    pub fn new(face: Option<Orientation>, distance: i32, reverse: bool, wait: bool) -> Step {
+        Step { face, distance, reverse, wait }
     }
 
     pub fn get_face(&self) -> &Option<Orientation> {
@@ -30,6 +39,10 @@ impl Step {
     pub fn get_reverse(&self) -> bool {
         self.reverse
     }
+
+    pub fn get_wait(&self) -> bool {
+        self.wait
+    }
 }
 
 pub struct Traversal<'a> {
@@ -40,6 +53,8 @@ pub struct Traversal<'a> {
     container_mapping: HashMap<usize, Vec<usize>>,
     // Destination node -> copy of the graph with the shortest paths towards it.
     solved_graphs: HashMap<usize, Graph>,
+    // Manages locks
+    bubble_manager: BubbleManager,
 }
 
 impl<'a> Traversal<'a> {
@@ -54,11 +69,15 @@ impl<'a> Traversal<'a> {
             carrier.set_current_node_position(node_id);
         }
 
+        let mut man = BubbleManager::new(graph.clone());
+        man.create_bubbles();
+
         Traversal {
             template_graph: graph,
             carriers,
             container_mapping,
             solved_graphs: HashMap::new(),
+            bubble_manager: man
         }
     }
 
@@ -72,7 +91,33 @@ impl<'a> Traversal<'a> {
             .map(|c| c.get_assignment())
     }
 
-    fn solve(&mut self, destination_node: usize) {
+    fn get_path(&self, graph: &Graph, destination: usize, current_node: usize) -> Option<VecDeque<usize>> {
+        let mut path = VecDeque::new();
+        let mut node = current_node;
+        let mut visited = std::collections::HashSet::new();
+
+        while node != destination {
+            if !visited.insert(node) {
+                panic!("Cycle detected while reconstructing path");
+            }
+
+            let next = graph
+                .get_node(node)
+                .unwrap()
+                .get_pi();
+
+            if let Some(next) = next {
+                path.push_back(next);
+                node = next;
+            } else {
+                return None
+            }
+        }
+
+        Some(path)
+    }
+
+    fn solve(&mut self, current_node: usize, destination_node: usize, carrier_id: usize) {
         if !self.solved_graphs.contains_key(&destination_node) {
             let mut clone = self.template_graph.clone();
             let mut algo = Dijkstra::new(&mut clone);
@@ -80,6 +125,24 @@ impl<'a> Traversal<'a> {
             algo.solve(destination_node);
 
             self.solved_graphs.insert(destination_node, clone);
+        }
+
+        let needs_path = self.carriers
+            .get(carrier_id)
+            .unwrap()
+            .path_length() == 0;
+
+        if needs_path {
+            let path = self.get_path(
+                self.solved_graphs.get(&destination_node).unwrap(),
+                destination_node,
+                current_node,
+            );
+
+            self.carriers
+                .get_mut(carrier_id)
+                .unwrap()
+                .set_path(path.unwrap());
         }
     }
 
@@ -110,8 +173,10 @@ impl<'a> Traversal<'a> {
         let carrier = self.carriers.get(carrier_id).unwrap();
         let here = self.get_node(carrier.get_current_node_position()).unwrap().get_coords();
 
+        let blocked = self.bubble_manager.blocked_nodes_for(carrier_id);
+
         self.template_graph.get_nodes().iter()
-            .filter(|n| matches!(n.get_type(), NodeType::WaitZone))
+            .filter(|n| matches!(n.get_type(), NodeType::WaitZone) && !blocked.contains(&n.get_node_id()))
             .min_by_key(|n| {
                 let c = n.get_coords();
                 (c.get_x() - here.get_x()).abs() + (c.get_y() - here.get_y()).abs()
@@ -168,6 +233,53 @@ impl<'a> Traversal<'a> {
             .expect("container not found in any storage")
     }
 
+    fn try_and_lock_next_node(
+        &mut self,
+        carrier_id: usize,
+        next_node: usize,
+        destination_node: usize,
+        current_node: usize,
+    ) -> NextNodeResult {
+
+        self.bubble_manager.unlock_nodes(carrier_id);
+
+        if !self.bubble_manager.try_and_lock_node(current_node, carrier_id) {
+            panic!("Cannot lock previous locked node");
+        }
+
+        if self.bubble_manager.try_and_lock_node(next_node, carrier_id) {
+            return NextNodeResult::Locked;
+        }
+
+        // Randomly decide whether to wait or find another route.
+        if random() {
+            return NextNodeResult::Wait;
+        }
+
+        let mut new_graph = self.bubble_manager
+            .create_new_weighted_graph(carrier_id, current_node);
+
+        {
+            let mut sp = Dijkstra::new(&mut new_graph);
+            sp.solve(destination_node);
+        }
+
+        let path = self.get_path(&new_graph, destination_node, current_node);
+
+        if let Some(path) = path {
+            if let Some(&first_node) = path.front() {
+                // Make sure the alternative first node is actually adjacent.
+                if self.template_graph.get_edge(current_node, first_node).is_some()
+                    && self.bubble_manager.try_and_lock_node(first_node, carrier_id)
+                {
+                    return NextNodeResult::Rerouted(path);
+                }
+            }
+        }
+
+        NextNodeResult::Wait
+    }
+
     pub fn traverse(&mut self, carrier_id: usize, operation: &SubOperation) -> Option<Step> {
         let destination_node = match operation {
             SubOperation::DriveAndPickUp { destination_node, container_id } => {
@@ -178,48 +290,82 @@ impl<'a> Traversal<'a> {
                 }
             },
             SubOperation::DriveAndDropOff { destination_node, .. } => destination_node.clone(),
-            SubOperation::VisitWaitingZone => self.closest_waiting_node(carrier_id), // TODO store this value or something
-            SubOperation::Wait { timeout} => return None
+            SubOperation::VisitWaitingZone => self.closest_waiting_node(carrier_id),
+            SubOperation::Wait { .. } => return None,
         };
 
-        // Solve for destination node
-        self.solve(destination_node);
+        // Get current position without a mutable borrow.
+        let current_node_id = self.carriers
+            .get(carrier_id)
+            .expect("Carrier not found")
+            .get_current_node_position();
 
-        let o_carrier = self.carriers.get_mut(carrier_id);
+        // Solve for destination node.
+        self.solve(current_node_id, destination_node, carrier_id);
 
-        if let Some(carrier) = o_carrier {
-            let current_node_id = carrier.get_current_node_position();
-
-            if current_node_id == destination_node {
-                return None;
-            }
-
-            // Parent should normally not be null, only if it's the destination node, but we checked this earlier,
-            // or if not connected in the graph, this should not be possible, unless graphbuilder made a mistake
-            let next_node = self.solved_graphs.get(&destination_node)
-                .unwrap().get_node(current_node_id)
-                .unwrap().get_pi().expect("no path to destination");
-
-            let face_and_rev = self.face_and_reverse(carrier_id, current_node_id, next_node);
-            let face = face_and_rev.0;
-            let reverse = face_and_rev.1;
-            let distance = self.calculate_distance(current_node_id, next_node);
-
-            // Set new values in carrier
-            if let Some(face) = face {
-                self.carriers.get_mut(carrier_id).unwrap().set_orientation(face)
-            }
-
-            self.carriers.get_mut(carrier_id).unwrap().set_current_node_position(next_node);
-
-            return Some(Step::new(
-                face,
-                distance,
-                reverse,
-            ))
+        // Already at destination.
+        if current_node_id == destination_node {
+            self.bubble_manager.unlock_nodes(carrier_id);
+            self.bubble_manager.try_and_lock_node(current_node_id, carrier_id);
+            return None;
         }
 
-        panic!("Carrier not found")
+        // Retrieve next node.
+        let Some(mut next_node) = self.carriers
+            .get_mut(carrier_id)
+            .unwrap()
+            .peek_from_path()
+        else {
+            return None;
+        };
+
+        match self.try_and_lock_next_node(
+            carrier_id,
+            next_node,
+            destination_node,
+            current_node_id,
+        ) {
+            NextNodeResult::Locked => {
+                self.carriers
+                    .get_mut(carrier_id)
+                    .unwrap()
+                    .pop_from_path();
+            }
+
+            NextNodeResult::Rerouted(path) => {
+                let carrier = self.carriers.get_mut(carrier_id).unwrap();
+                carrier.set_path(path);
+                next_node = carrier.pop_from_path().unwrap();
+            }
+
+            NextNodeResult::Wait => {
+                return Some(Step::new(None, 0, false, true));
+            }
+        }
+
+        let (face, reverse) = self.face_and_reverse(
+            carrier_id,
+            current_node_id,
+            next_node,
+        );
+
+        let distance = self.calculate_distance(current_node_id, next_node);
+
+        // Update carrier.
+        let carrier = self.carriers.get_mut(carrier_id).unwrap();
+
+        if let Some(face) = face {
+            carrier.set_orientation(face);
+        }
+
+        carrier.set_current_node_position(next_node);
+
+        Some(Step::new(
+            face,
+            distance,
+            reverse,
+            false,
+        ))
     }
 
 }

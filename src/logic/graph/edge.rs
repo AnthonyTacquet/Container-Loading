@@ -25,6 +25,10 @@ impl Edge {
         self.weight
     }
 
+    pub fn set_weight(&mut self, new_weight: i32) {
+        self.weight = new_weight;
+    }
+
     pub fn get_orientation_source_wst_target(&self) -> &Orientation {
         &self.orientation_source_wst_target
     }

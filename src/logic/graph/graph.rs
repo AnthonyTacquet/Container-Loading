@@ -79,6 +79,16 @@ impl Graph {
         }
     }
 
+    pub fn set_weight(&mut self, u: usize, v: usize, new_weight: i32) {
+        let edge = self.edges
+            .iter_mut()
+            .find(|e| (e.get_source_node_id() == u && e.get_target_node_id() == v) || (e.get_target_node_id() == u && e.get_source_node_id() == v));
+
+        if let Some(edge) = edge {
+            edge.set_weight(new_weight);
+        }
+    }
+
     pub fn print(&self) {
         println!("Nodes:");
         for node in self.get_nodes() {

@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use crate::globals::map::coordinate::Coordinate;
 use crate::globals::orientation::Orientation;
 
@@ -9,11 +10,12 @@ pub struct Carrier {
     orientation: Orientation,
     current_node_position: usize,
     container_id: Option<usize>,
+    path: VecDeque<usize>
 }
 
 impl Carrier {
     pub fn new(id: usize, assignment: usize, bl_coords: Coordinate) -> Self {
-        Carrier { id, assignment, bl_coords, orientation: Orientation::South, current_node_position: 0, container_id: None }
+        Carrier { id, assignment, bl_coords, orientation: Orientation::South, current_node_position: 0, container_id: None, path: VecDeque::new() }
     }
     
     pub fn get_coords(&self) -> &Coordinate {
@@ -54,5 +56,21 @@ impl Carrier {
     
     pub fn set_container_id(&mut self, container_id: Option<usize>) {
         self.container_id = container_id;
+    }
+
+    pub fn pop_from_path(&mut self) -> Option<usize> {
+        self.path.pop_front()
+    }
+
+    pub fn peek_from_path(&self) -> Option<usize> {
+        self.path.front().copied()
+    }
+
+    pub fn path_length(&self) -> usize {
+        self.path.len()
+    }
+
+    pub fn set_path(&mut self, path: VecDeque<usize>) {
+        self.path = path;
     }
 }

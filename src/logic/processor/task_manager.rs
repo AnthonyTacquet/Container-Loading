@@ -37,9 +37,33 @@ impl<'a> TaskManager<'a> {
         // Travel to node closer to destination
         let mut temp_time = current_time;
         let mut completed = false;
+        
+        // Check if this is the last suboperation of the operation
+        // If so check if allowed to finish the operation
+
+        let pool = self.demand_pools.get_mut(&crane_id).unwrap();
+        let is_final_action = matches!(
+            s_operation,
+            SubOperation::DriveAndPickUp { .. } | SubOperation::DriveAndDropOff { .. }
+        ) && pool.is_last_sub_operation(carrier_id);
+
+        if is_final_action && !pool.can_finish_current_operation(carrier_id) {
+            pool.push_front_current_operation(carrier_id, SubOperation::Wait { timeout: 10 });
+            pool.push_front_current_operation(carrier_id, SubOperation::VisitWaitingZone {});
+
+            return (current_time, false)
+        }
+
         let o_step = self.traversal.traverse(carrier_id, s_operation);
 
         if let Some(step) = o_step {
+            // If should wait
+            if step.get_wait() {
+                pool.push_front_current_operation(carrier_id, SubOperation::Wait { timeout: 50 });
+
+                return (current_time, false)
+            }
+
             if let Some(face) = step.get_face() {
                 self.tasks.entry(carrier_id).or_default().push(Task::new(
                     temp_time,
@@ -56,22 +80,6 @@ impl<'a> TaskManager<'a> {
             temp_time += step.get_distance();
 
             return (temp_time, completed)
-        }
-
-        // Check if this is the last suboperation of the operation
-        // If so check if allowed to finish the operation
-
-        let pool = self.demand_pools.get_mut(&crane_id).unwrap();
-        let is_final_action = matches!(
-            s_operation,
-            SubOperation::DriveAndPickUp { .. } | SubOperation::DriveAndDropOff { .. }
-        ) && pool.is_last_sub_operation(carrier_id);
-
-        if is_final_action && !pool.can_finish_current_operation(carrier_id) {
-            pool.push_front_current_operation(carrier_id, SubOperation::Wait { timeout: 10 });
-            pool.push_front_current_operation(carrier_id, SubOperation::VisitWaitingZone {});
-
-            return (current_time, false)
         }
      
         // If None was returned then the carrier is either on a waiting node or in a load/unload area
