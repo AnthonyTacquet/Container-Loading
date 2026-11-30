@@ -12,6 +12,6 @@
 
 # TODO
 1. Fix carrier inside dispatch zone 
-    1.1. Create special bubles for dispatch zones
+    1.1. Create special bubbles for dispatch zones
 2. Fix solve speed, slow for large/normal instances - Has Improved
 3. Add extra nodes in between storage unit sections

@@ -13,7 +13,7 @@ use logic::graph::graph_translator::GraphTranslation;
 use logic::processor::deman_pool::DemandPool;
 use logic::processor::task_manager::TaskManager;
 
-const RESOURCE_NAME: &str = "large_basic_01";
+const RESOURCE_NAME: &str = "small_basic_00";
 
 fn run(name: &str) -> Result<(), String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
