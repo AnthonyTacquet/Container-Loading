@@ -175,14 +175,21 @@ impl<'a> Traversal<'a> {
 
         let blocked = self.bubble_manager.blocked_nodes_for(carrier_id);
 
-        self.template_graph.get_nodes().iter()
+        let mut candidates = self.template_graph.get_nodes().iter()
             .filter(|n| matches!(n.get_type(), NodeType::WaitZone) && !blocked.contains(&n.get_node_id()))
-            .min_by_key(|n| {
-                let c = n.get_coords();
-                (c.get_x() - here.get_x()).abs() + (c.get_y() - here.get_y()).abs()
-            })
-            .expect("no waiting zone in graph")
-            .get_node_id()
+            .map(|n|
+                     (n.get_node_id(), (n.get_coords().get_x() - here.get_x()).abs() + (n.get_coords().get_y() - here.get_y()).abs())
+            )
+            .collect::<Vec<_>>();
+
+        candidates.sort_by_key(|(_, distance)| *distance);
+
+        for (node, _) in candidates {
+            if self.bubble_manager.can_lock_node(node, carrier_id) {
+                return node
+            }
+        }
+        panic!("No available waiting zones found")
     }
 
     pub fn unload_container_from_carrier(&mut self, carrier_id: usize) {
@@ -276,7 +283,7 @@ impl<'a> Traversal<'a> {
                 }
             }
         }
-
+        
         NextNodeResult::Wait
     }
 

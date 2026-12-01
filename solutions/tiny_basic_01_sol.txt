@@ -98,4 +98,4 @@ carrier 0
 511 unload
 512 move 1
 513 face down
-514 move 8
+514 move 12

@@ -90,8 +90,23 @@ impl<'a> GraphBuilder<'a> {
             .map(|node| node.get_coords().get_x())
             .collect();
 
+        let waiting_distance = 12;
+
+        if lowest_y - waiting_distance < 0 {
+            let smallest_x = discrete_x.iter().min_by_key(|x| *x).unwrap();
+            let x = smallest_x - waiting_distance;
+
+            let node_type = NodeType::WaitZone;
+            let new_id = self.graph.get_new_node_id();
+            let coords = Coordinate::new(x, lowest_y);
+            let new_node = Node::new(new_id, node_type, coords);
+            self.graph.add_node(new_node);
+
+            return;
+        }
+
         for x in discrete_x {
-            let y = lowest_y - 8;
+            let y = lowest_y - waiting_distance;
 
             let node_type = NodeType::WaitZone;
             let new_id = self.graph.get_new_node_id();

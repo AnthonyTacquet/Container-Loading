@@ -59,9 +59,7 @@ impl<'a> TaskManager<'a> {
         if let Some(step) = o_step {
             // If should wait
             if step.get_wait() {
-                pool.push_front_current_operation(carrier_id, SubOperation::Wait { timeout: 50 });
-
-                return (current_time, false)
+                return (current_time + 50, false)
             }
 
             if let Some(face) = step.get_face() {

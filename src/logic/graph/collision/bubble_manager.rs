@@ -26,8 +26,8 @@ impl<'a> BubbleManager {
             let y = node.get_coords().get_y();
 
             let bubble_radius = match node.get_type() {
-                NodeType::DispatchZone { .. } => 6,
-                _ => 5
+                NodeType::DispatchZone { .. } => 8,
+                _ => 8
             };
 
             let sub_nodes = self.graph.get_nodes().iter()
@@ -63,6 +63,26 @@ impl<'a> BubbleManager {
 
         // Create a lock on the owner node
         self.locks.insert(node_id, carrier_id);
+
+        true
+    }
+
+    pub fn can_lock_node(&self, node_id: usize, carrier_id: usize) -> bool {
+        // Check if owner is locked
+        if let Some(carrier) = self.locks.get(&node_id) {
+            if *carrier != carrier_id {
+                return false;
+            }
+        }
+
+        // Check its subnodes
+        for node in self.mapping.get(&node_id).unwrap().get_sub_nodes() {
+            if let Some(carrier) = self.locks.get(&node) {
+                if *carrier != carrier_id {
+                    return false;
+                }
+            }
+        }
 
         true
     }

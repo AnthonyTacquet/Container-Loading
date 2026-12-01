@@ -100,11 +100,6 @@ impl<'a> DemandPool<'a> {
 
     // Set a new Operation for the carrier or none if no operation left
     fn get_new_assignment(&mut self, carrier_id: usize) {
-        eprintln!(
-            "pool crane {}: carrier {carrier_id} wants work | ops_left={} ships_left={} in_flight={:?} window={:?}",
-            self.crane_id, self.operations.len(), self.ships.len(),
-            self.assigned_operation_id, self.operation_id_window
-        );
         if self.operations.is_empty()  {
             // entering new shimpment fails, then wait
 
