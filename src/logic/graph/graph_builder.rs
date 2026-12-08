@@ -1,5 +1,6 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
+use rand::fill;
 use crate::globals::map::coordinate::Coordinate;
 use crate::globals::map::discharge::Discharge;
 use crate::globals::map::map::Map;
@@ -43,7 +44,7 @@ impl<'a> GraphBuilder<'a> {
 
             // Add containers to storage
             for container in storage.get_containers() {
-                self.container_mapping.entry(storage.get_id()).or_default().push(container.get_id());
+                self.container_mapping.entry(new_id).or_default().push(container.get_id());
             }
         }
     }
@@ -93,8 +94,10 @@ impl<'a> GraphBuilder<'a> {
         let waiting_distance = 12;
 
         if lowest_y - waiting_distance < 0 {
-            let smallest_x = discrete_x.iter().min_by_key(|x| *x).unwrap();
-            let x = smallest_x - waiting_distance;
+            let largest_x = nodes.iter()
+                .map(|node| node.get_coords().get_x())
+                .max_by_key(|x| *x).unwrap();
+            let x = largest_x + waiting_distance;
 
             let node_type = NodeType::WaitZone;
             let new_id = self.graph.get_new_node_id();
@@ -124,57 +127,121 @@ impl<'a> GraphBuilder<'a> {
         self.graph.add_node(new_node);
     }
 
+    fn intermediate_x_crossings(x_coords: impl IntoIterator<Item = i32>, max_gap: i32, fill_step: i32) -> BTreeSet<i32> {
+        let mut x_coords: BTreeSet<i32> = x_coords.into_iter().collect();
+        x_coords.insert(x_coords.iter().min_by_key(|x| *x).unwrap() - fill_step);
+        x_coords.insert(x_coords.iter().max_by_key(|x| *x).unwrap() + fill_step);
+
+        let mut result = BTreeSet::new();
+
+        let mut iter = x_coords.iter().copied();
+
+        let Some(mut previous) = iter.next() else {
+            return result;
+        };
+
+        result.insert(previous);
+
+        for current in iter {
+            let gap = current - previous;
+
+            // Only fill gaps that are larger than the normal spacing.
+            if gap > max_gap {
+                let mut x = previous + fill_step;
+
+                while x < current {
+                    if x + fill_step > current {
+                        break;
+                    }
+                    result.insert(x);
+                    x += fill_step;
+                }
+            }
+
+            // Always preserve the original coordinate.
+            result.insert(current);
+            previous = current;
+        }
+
+        result
+    }
+
+    fn intermediate_y_crossings(y_coords: impl IntoIterator<Item = i32>, max_gap: i32, fill_step: i32) -> BTreeSet<i32> {
+        let y_coords: BTreeSet<i32> = y_coords.into_iter().collect();
+        let mut result = BTreeSet::new();
+
+        let mut iter = y_coords.iter().copied();
+
+        let Some(mut previous) = iter.next() else {
+            return result;
+        };
+
+        result.insert(previous);
+
+        for current in iter {
+            let gap = current - previous;
+
+            // Only fill gaps that are larger than the normal spacing.
+            if gap > max_gap {
+                let mut y = previous + fill_step;
+
+                while y < current {
+                    if y + fill_step > current {
+                        break;
+                    }
+                    result.insert(y);
+                    y += fill_step;
+                }
+            }
+
+            // Always preserve the original coordinate.
+            //result.insert(current);
+            previous = current;
+        }
+
+        // Subtra
+
+        result
+    }
+
     fn create_crossings(&mut self) {
         let nodes = self.graph.get_nodes();
 
-        let lowest_y = nodes.iter()
+        let y_coords = nodes.iter()
             .map(|node| node.get_coords().get_y())
-            .min()
-            .unwrap();
+            .collect::<Vec<_>>();
 
-        let lowest_storage_y = nodes.iter()
-            .filter(|node| matches!(node.get_type(), NodeType::Storage { .. }))
-            .map(|node| node.get_coords().get_y())
-            .min()
-            .unwrap();
+        let discrete_y = Self::intermediate_y_crossings(y_coords, 6, 6);
 
         let highest_y = nodes.iter()
             .map(|node| node.get_coords().get_y())
             .max()
             .unwrap();
 
-        let discrete_x: HashSet<i32> = nodes.iter()
+        let x_coords: HashSet<i32> = nodes.iter()
             .filter(|node| !matches!(node.get_type(), NodeType::DispatchZone { .. }))
             .map(|node| node.get_coords().get_x())
             .collect();
 
-        let dispatch_y: HashSet<i32> = nodes.iter()
-            .filter(|node| matches!(node.get_type(), NodeType::DispatchZone { .. }))
-            .map(|node| node.get_coords().get_y())
-            .collect();
+        let discrete_x = Self::intermediate_x_crossings(x_coords, 6, 8);
 
         for x in discrete_x {
             // Create dispatch crossings
-            for &y in &dispatch_y {
-                self.create_crossing(x, y);
-            }
 
             // Create top crossings
             self.create_crossing(x, highest_y + 8);
 
             // Create intermediate crossings
-            let mut temp_y = lowest_storage_y;
-            while temp_y - 8 > lowest_y {
-                self.create_crossing(x, temp_y - 8);
-                temp_y -= 8;
+            for y in discrete_y.iter() {
+                self.create_crossing(x, *y);
             }
         }
     }
 
 
     fn create_nodes(&mut self) {
-        self.create_storage_nodes();
         self.create_discharge_nodes();
+        self.create_storage_nodes();
         self.create_crossings();
         self.create_waiting_zones();
     }

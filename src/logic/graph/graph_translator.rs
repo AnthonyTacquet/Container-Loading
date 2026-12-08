@@ -15,20 +15,23 @@ impl<'a> GraphTranslation<'a> {
     }
 
     pub fn translate_operation(&self, operation: &Operation, crane_id: usize) -> VecDeque<SubOperation> {
-        println!("{:?}", operation);
         let mut queue: VecDeque<SubOperation> = VecDeque::new();
         match operation {
             Operation::Load { discharge_id, container_id } => {
                 let discharge_node = self.translate_discharge_node(*discharge_id, crane_id);
                 queue.push_back(DriveAndPickUp { destination_node: None , container_id: container_id.clone() });
                 queue.push_back(DriveAndDropOff { destination_node: discharge_node, container_id: container_id.clone() });
-                queue.push_back(VisitWaitingZone)
+                queue.push_back(VisitWaitingZone);
+
+                println!("LOAD: discharge: {:?}, container: {:?}", discharge_node, container_id);
             },
             Operation::Unload { discharge_id, container_id, storage_id } => {
                 let discharge_node = self.translate_discharge_node(*discharge_id, crane_id);
                 let storage_node = self.translate_storage_node(*storage_id);
                 queue.push_back(DriveAndPickUp { destination_node: Some(discharge_node) , container_id: container_id.clone() });
                 queue.push_back(DriveAndDropOff { destination_node: storage_node, container_id: container_id.clone() });
+
+                println!("UNLOAD: discharge: {:?}, container: {:?}, storage {:?}", discharge_node, container_id, storage_node);
             }
         }
 

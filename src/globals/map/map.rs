@@ -65,4 +65,8 @@ impl Map{
     pub fn get_demands(&self) -> &Vec<Demand>{
         &self.demands
     }
+
+    pub fn take_dispatches(&mut self) -> Vec<Dispatch>{
+        std::mem::take(&mut self.cranes)
+    }
 }

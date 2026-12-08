@@ -24,7 +24,7 @@ impl Parser {
 
             let bl_coords = Coordinate::new(crane[1], crane[2]);
             let tr_coords = Coordinate::new(crane[3], crane[4]);
-            let mut dispatch = Dispatch::new(crane[0], bl_coords, tr_coords);
+            let mut dispatch = Dispatch::new(crane[0] as usize, bl_coords, tr_coords);
 
             let count = crane[5] as usize;
             // Add each discharge zone to a dispatch zone (dispatch zone controlled by a crane)
@@ -166,7 +166,7 @@ impl Parser {
 
                 for j in 0..ship_count {
                     let operation_count = input[index_ship_zero + 1].parse::<usize>().unwrap();
-                    let start = index_ship_zero+2;
+                    let start = index_ship_zero + 2;
                     let end = index_ship_zero + 2 + operation_count;
 
                     let mut ship = Ship::new(j);

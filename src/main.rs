@@ -13,7 +13,7 @@ use logic::graph::graph_translator::GraphTranslation;
 use logic::processor::deman_pool::DemandPool;
 use logic::processor::task_manager::TaskManager;
 
-const RESOURCE_NAME: &str = "large_basic_00";
+const RESOURCE_NAME: &str = "toy";
 
 fn run(name: &str) -> Result<(), String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -36,6 +36,7 @@ fn run(name: &str) -> Result<(), String> {
 
     // The carriers are moved out of the map so they can be borrowed mutably
     let mut carriers = map.take_carriers();
+    let mut dispatches = map.take_dispatches();
 
     let translation = GraphTranslation::new(&graph);
 
@@ -46,7 +47,7 @@ fn run(name: &str) -> Result<(), String> {
         demand_pools.insert(crane_id, DemandPool::new(crane_id, demand.get_ships(), &translation));
     }
 
-    let mut manager = TaskManager::new(&graph, carriers.iter_mut().collect(), demand_pools, container_mapping);
+    let mut manager = TaskManager::new(&graph, carriers.iter_mut().collect(), demand_pools, container_mapping, dispatches);
     manager.generate_tasks_and_process()?;
 
     // Write the solution

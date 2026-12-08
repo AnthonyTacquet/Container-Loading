@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::time::Duration;
 use crate::globals::demands::operation::Operation;
 use crate::globals::demands::ship::Ship;
@@ -21,7 +21,8 @@ pub struct DemandPool<'a> {
     assigned_operation: BTreeMap<usize, VecDeque<SubOperation>>,
     operation_id_window: (usize, usize), // Lowest active operation, highest active operation
     assigned_operation_id: HashMap<usize, usize>, // Carrier id, mapped to current operation
-    graph_translation: &'a GraphTranslation<'a>
+    graph_translation: &'a GraphTranslation<'a>,
+    pending_pickups: BTreeSet<usize>,
 }
 
 impl<'a> DemandPool<'a> {
@@ -33,6 +34,7 @@ impl<'a> DemandPool<'a> {
             ships: ships.iter().collect(),
             operations: VecDeque::new(),
             assigned_operation: BTreeMap::new(),
+            pending_pickups: BTreeSet::new(),
             graph_translation
         }
     }
@@ -123,10 +125,27 @@ impl<'a> DemandPool<'a> {
             self.operation_id_window.1 = self.operation_id_window.1 + 1;
             self.assigned_operation_id.insert(carrier_id, self.operation_id_window.1);
 
+            if matches!(operation, Operation::Unload { .. }) {
+                self.pending_pickups.insert(self.operation_id_window.1);
+            }
+
             return;
         }
 
         self.assigned_operation.remove(&carrier_id);
+    }
+
+    pub fn is_pickup_turn(&self, carrier_id: usize) -> bool {
+        match self.assigned_operation_id.get(&carrier_id) {
+            Some(id) => self.pending_pickups.first() == Some(id),
+            None => true,
+        }
+    }
+
+    pub fn finish_pickup(&mut self, carrier_id: usize) {
+        if let Some(id) = self.assigned_operation_id.get(&carrier_id) {
+            self.pending_pickups.remove(id);
+        }
     }
 
 }

@@ -5,6 +5,7 @@ use crate::globals::map::coordinate::Coordinate;
 
 #[derive(Debug)]
 #[derive(Clone)]
+#[derive(Copy)]
 pub enum NodeType {
     Storage { id: usize },
     DispatchZone { id: usize, crane: usize },

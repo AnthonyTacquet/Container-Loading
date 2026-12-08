@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use std::fmt;
 
 use crate::globals::map::carrier::Carrier;
+use crate::globals::map::dispatch::Dispatch;
 use crate::logic::graph::graph::Graph;
 use crate::logic::processor::deman_pool::{DemandPool, SubOperation};
 use crate::logic::processor::task::{Task, TaskType};
@@ -21,8 +22,9 @@ impl<'a> TaskManager<'a> {
         carriers: Vec<&'a mut Carrier>,
         demand_pools: BTreeMap<usize, DemandPool<'a>>,
         container_mapping: HashMap<usize, Vec<usize>>, // storage id -> container ids
+        dispatches: Vec<Dispatch>,
     ) -> Self {
-        let traversal = Traversal::new(graph, carriers, container_mapping);
+        let traversal = Traversal::new(graph, carriers, container_mapping, dispatches);
         let schedule = traversal
             .get_carrier_ids()
             .into_iter()
@@ -54,6 +56,14 @@ impl<'a> TaskManager<'a> {
             return (current_time, false)
         }
 
+        if let SubOperation::DriveAndPickUp { destination_node: Some(_), .. } = s_operation {
+            if !pool.is_pickup_turn(carrier_id) {
+                pool.push_front_current_operation(carrier_id, SubOperation::Wait { timeout: 10 });
+                pool.push_front_current_operation(carrier_id, SubOperation::VisitWaitingZone {});
+                return (current_time, false);
+            }
+        }
+
         let o_step = self.traversal.traverse(carrier_id, s_operation);
 
         if let Some(step) = o_step {
@@ -79,7 +89,7 @@ impl<'a> TaskManager<'a> {
 
             return (temp_time, completed)
         }
-     
+
         // If None was returned then the carrier is either on a waiting node or in a load/unload area
         match s_operation {
             SubOperation::DriveAndDropOff { .. } =>
@@ -92,13 +102,17 @@ impl<'a> TaskManager<'a> {
                     temp_time += 1;
                     completed = true
                 },
-            SubOperation::DriveAndPickUp { container_id, .. } =>
+            SubOperation::DriveAndPickUp { container_id, destination_node } =>
                 {
                     self.tasks.entry(carrier_id).or_default().push(Task::new(
                         temp_time,
                         TaskType::Load
                     ));
                     self.traversal.load_container_onto_carrier(carrier_id, *container_id);
+                    if destination_node.is_some() {
+                        self.demand_pools.get_mut(&crane_id).unwrap().finish_pickup(carrier_id);
+                    }
+
                     temp_time += 1;
                     completed = true
                 }

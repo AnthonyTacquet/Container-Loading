@@ -57,6 +57,7 @@ impl Graph {
         // edges first, so nodes are drawn on top
         let mut missing = 0;
         for e in self.get_edges() {
+            if e.get_weight() > 100 { continue; }
             let (s, t) = (e.get_source_node_id(), e.get_target_node_id());
             let (Some(a), Some(b)) = (by_id.get(&s), by_id.get(&t)) else {
                 missing += 1;

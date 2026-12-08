@@ -1,84 +1,119 @@
+
 use std::collections::{BTreeMap, BTreeSet};
+
+use crate::globals::map::dispatch::Dispatch;
 use crate::logic::graph::collision::bubble::Bubble;
 use crate::logic::graph::graph::Graph;
-use crate::logic::graph::node::{Node, NodeType};
+use crate::logic::graph::node::Node;
+
+const DISPATCH_OFFSET: i32 = 4;
 
 pub struct BubbleManager {
-    mapping: BTreeMap<usize, Bubble>, // node owner of bubble
-    locks: BTreeMap<usize, usize>, // node locked by carrier
+    mapping: BTreeMap<usize, Bubble>,
+    locks: BTreeMap<usize, usize>,
+    dispatch_map: BTreeMap<usize, Option<usize>>,
+    dispatches: Vec<Dispatch>,
     graph: Graph,
 }
 
-impl<'a> BubbleManager {
-    pub fn new(graph: Graph) -> BubbleManager {
-        BubbleManager {
+impl BubbleManager {
+    pub fn new(graph: Graph, dispatches: Vec<Dispatch>) -> Self {
+        let dispatch_map = dispatches
+            .iter()
+            .map(|dispatch| (dispatch.get_id(), None))
+            .collect();
+
+        Self {
             mapping: BTreeMap::new(),
             locks: BTreeMap::new(),
+            dispatch_map,
+            dispatches,
             graph,
         }
     }
 
     pub fn create_bubbles(&mut self) {
-        // For each node determine find nodes that are too close together
+        self.mapping.clear();
+
+        let bubble_radius = 6;
 
         for node in self.graph.get_nodes() {
             let x = node.get_coords().get_x();
             let y = node.get_coords().get_y();
 
-            let bubble_radius = match node.get_type() {
-                NodeType::DispatchZone { .. } => 8,
-                _ => 8
-            };
+            let sub_nodes = self.graph
+                .get_nodes()
+                .iter()
+                .filter(|other| {
+                    (other.get_coords().get_x() - x).abs() <= bubble_radius
+                        && (other.get_coords().get_y() - y).abs() <= bubble_radius
+                })
+                .map(|other| other.get_node_id())
+                .collect::<Vec<_>>();
 
-            let sub_nodes = self.graph.get_nodes().iter()
-                .filter(|n|
-                            (n.get_coords().get_x() - x).abs() <= bubble_radius &&
-                                (n.get_coords().get_y() - y).abs() <= bubble_radius
-                )
-                .map(|n| n.get_node_id())
-                .collect::<Vec<usize>>();
-
-
-            self.mapping.insert(node.get_node_id(), Bubble::new(node.get_node_id(), sub_nodes));
+            self.mapping.insert(
+                node.get_node_id(),
+                Bubble::new(node.get_node_id(), sub_nodes),
+            );
         }
-
     }
 
-    pub fn try_and_lock_node(&mut self, node_id: usize, carrier_id: usize) -> bool {
-        // Check if owner is locked
-        if let Some(carrier) = self.locks.get(&node_id) {
-            if *carrier != carrier_id {
-                return false;
+    fn node_in_dispatch(&self, node: &Node, dispatch: &Dispatch) -> bool {
+        let x = node.get_coords().get_x();
+        let y = node.get_coords().get_y();
+
+        dispatch.get_bl_coords().get_x() - DISPATCH_OFFSET <= x
+            && dispatch.get_bl_coords().get_y() - DISPATCH_OFFSET <= y
+            && dispatch.get_tr_coords().get_x() + DISPATCH_OFFSET >= x
+            && dispatch.get_tr_coords().get_y() + DISPATCH_OFFSET >= y
+    }
+
+    fn dispatch_ids_for_node(&self, node: &Node) -> Vec<usize> {
+        self.dispatches
+            .iter()
+            .filter(|dispatch| self.node_in_dispatch(node, dispatch))
+            .map(|dispatch| dispatch.get_id())
+            .collect()
+    }
+
+    fn nodes_in_bubble(&self, node_id: usize) -> BTreeSet<usize> {
+        let mut nodes = BTreeSet::new();
+
+        nodes.insert(node_id);
+
+        if let Some(bubble) = self.mapping.get(&node_id) {
+            nodes.extend(bubble.get_sub_nodes().iter().copied());
+        }
+
+        nodes
+    }
+
+    fn dispatches_in_bubble(&self, node_id: usize) -> BTreeSet<usize> {
+        let mut dispatch_ids = BTreeSet::new();
+
+        for bubble_node_id in self.nodes_in_bubble(node_id) {
+            if let Some(node) = self.graph.get_node(bubble_node_id) {
+                dispatch_ids.extend(self.dispatch_ids_for_node(node));
             }
         }
 
-        // Check its subnodes
-        for node in self.mapping.get(&node_id).unwrap().get_sub_nodes() {
-            if let Some(carrier) = self.locks.get(&node) {
-                if *carrier != carrier_id {
-                    return false;
-                }
-            }
-        }
-
-        // Create a lock on the owner node
-        self.locks.insert(node_id, carrier_id);
-
-        true
+        dispatch_ids
     }
 
     pub fn can_lock_node(&self, node_id: usize, carrier_id: usize) -> bool {
-        // Check if owner is locked
-        if let Some(carrier) = self.locks.get(&node_id) {
-            if *carrier != carrier_id {
-                return false;
+        // Check all nodes covered by the bubble.
+        for bubble_node_id in self.nodes_in_bubble(node_id) {
+            if let Some(owner) = self.locks.get(&bubble_node_id) {
+                if *owner != carrier_id {
+                    return false;
+                }
             }
         }
 
-        // Check its subnodes
-        for node in self.mapping.get(&node_id).unwrap().get_sub_nodes() {
-            if let Some(carrier) = self.locks.get(&node) {
-                if *carrier != carrier_id {
+        // Check dispatch-zone ownership.
+        for dispatch_id in self.dispatches_in_bubble(node_id) {
+            if let Some(Some(owner)) = self.dispatch_map.get(&dispatch_id) {
+                if *owner != carrier_id {
                     return false;
                 }
             }
@@ -87,52 +122,95 @@ impl<'a> BubbleManager {
         true
     }
 
-    pub fn unlock_nodes(&mut self, carrier_id: usize) {
-        let mut nodes = Vec::new();
-        for entry in self.locks.iter() {
-            if *entry.1 == carrier_id {
-                nodes.push(entry.0.clone());
-            }
+    pub fn force_lock(&mut self, node_id: usize, carrier_id: usize) {
+        self.locks.insert(node_id, carrier_id);
+    }
+
+    pub fn try_and_lock_node(&mut self, node_id: usize, carrier_id: usize) -> bool {
+        // Validate everything before modifying anything.
+        if !self.can_lock_node(node_id, carrier_id) {
+            return false;
         }
 
-        for node in nodes {
-            self.locks.remove(&node);
+        // Acquire all bubble locks.
+        for bubble_node_id in self.nodes_in_bubble(node_id) {
+            self.locks.insert(bubble_node_id, carrier_id);
+        }
+
+        // Acquire all dispatch zones covered by the bubble.
+        for dispatch_id in self.dispatches_in_bubble(node_id) {
+            self.dispatch_map.insert(dispatch_id, Some(carrier_id));
+        }
+
+        true
+    }
+
+    pub fn unlock_nodes(&mut self, carrier_id: usize, current_node: &Node) {
+        // Release all bubble locks belonging to this carrier.
+        self.locks.retain(|_, owner| *owner != carrier_id);
+
+        // Release dispatch ownership only when outside the zone.
+        for dispatch in &self.dispatches {
+            let dispatch_id = dispatch.get_id();
+
+            let in_zone = self.node_in_dispatch(current_node, dispatch);
+
+            if !in_zone {
+                if let Some(Some(owner)) = self.dispatch_map.get(&dispatch_id) {
+                    if *owner == carrier_id {
+                        self.dispatch_map.insert(dispatch_id, None);
+                    }
+                }
+            }
         }
     }
 
     pub fn blocked_nodes_for(&self, carrier_id: usize) -> BTreeSet<usize> {
-        self.mapping.iter()
-            .filter(|(_, bubble)|
-                bubble.get_sub_nodes().iter()
-                .any(|n|
-                    self.locks.get(n).map_or(false, |c| *c != carrier_id)
-                )
-            )
-            .map(|(id, _)| *id)
+        self.mapping
+            .iter()
+            .filter(|(node_id, bubble)| {
+                let mut nodes = bubble
+                    .get_sub_nodes()
+                    .iter()
+                    .copied()
+                    .collect::<BTreeSet<_>>();
+
+                nodes.insert(**node_id);
+
+                nodes.iter().any(|node_id| {
+                    self.locks
+                        .get(node_id)
+                        .is_some_and(|owner| *owner != carrier_id)
+                })
+            })
+            .map(|(node_id, _)| *node_id)
             .collect()
     }
 
     pub fn create_new_weighted_graph(&self, carrier_id: usize, current_node: usize) -> Graph {
         let mut new_graph = self.graph.clone();
-        for blocked in self.blocked_nodes_for(carrier_id) {
-            if blocked == current_node {
+
+        for blocked_node in self.blocked_nodes_for(carrier_id) {
+            if blocked_node == current_node {
                 continue;
             }
-            for node2 in self.graph.get_adjacency(blocked) {
-                new_graph.set_weight(blocked, *node2, i32::MAX);
+
+            for neighbour in self.graph.get_adjacency(blocked_node) {
+                new_graph.set_weight(
+                    blocked_node,
+                    *neighbour,
+                    i32::MAX,
+                );
             }
         }
+
         new_graph
     }
 
     pub fn get_current_locks(&self, carrier_id: usize) -> usize {
-        let mut count = 0;
-        for entry in self.locks.iter() {
-            if *entry.1 == carrier_id {
-                count += 1;
-            }
-        }
-
-        count
+        self.locks
+            .values()
+            .filter(|owner| **owner == carrier_id)
+            .count()
     }
 }

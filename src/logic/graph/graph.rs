@@ -34,11 +34,11 @@ impl Graph {
     }
     
     pub fn get_node_mut(&mut self, node: usize) -> Option<&mut Node> {
-        self.nodes.get_mut(node)
+        self.nodes.iter_mut().find(|e| e.get_node_id() == node)
     }
 
     pub fn get_node(&self, node: usize) -> Option<&Node> {
-        self.nodes.get(node)
+        self.nodes.iter().find(|e| e.get_node_id() == node)
     }
 
     pub fn add_edge(&mut self, edge: Edge) {

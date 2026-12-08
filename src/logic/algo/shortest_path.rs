@@ -1,11 +1,12 @@
-use std::collections::BTreeSet;
+use std::cmp::Reverse;
+use std::collections::{BTreeSet, BinaryHeap};
 use crate::logic::graph::graph::Graph;
 use std::fmt;
 use std::fmt::Formatter;
 
 pub struct Dijkstra<'a> {
     s: Vec<usize>,
-    q: BTreeSet<usize>,
+    q: BinaryHeap<Reverse<(i32, usize)>>,
     graph: &'a mut Graph,
 }
 
@@ -13,7 +14,7 @@ impl<'a> Dijkstra<'a> {
     pub fn new(graph: &'a mut Graph) -> Dijkstra<'a> {
         Dijkstra {
             s: Vec::new(),
-            q: BTreeSet::new(),
+            q: BinaryHeap::new(),
             graph
         }
     }
@@ -21,15 +22,15 @@ impl<'a> Dijkstra<'a> {
     pub fn solve(&mut self, source: usize) {
         initialize_single_source(self.graph, source);
         self.s = Vec::new();
-        self.q = self.graph.get_nodes().iter().map(|x| x.get_node_id()).collect();
+        for node in self.graph.get_nodes() {
+            self.q.push(Reverse((
+                node.get_distance(),
+                node.get_node_id()
+            )));
+        }
 
-        while self.q.len() > 0 {
-            let u = *self.q.iter()
-                .min_by_key(|&&n| self.graph.get_nodes()[n].get_distance())
-                .unwrap();
-            self.q.remove(&u);
-
-            if self.graph.get_nodes()[u].get_distance() == i32::MAX {
+        while let Some(Reverse((distance, u))) = self.q.pop() {
+            if distance == i32::MAX {
                 break;
             }
 
@@ -38,7 +39,7 @@ impl<'a> Dijkstra<'a> {
             // Changed to using adjacency list
             let ids: Vec<usize> = self.graph.get_adjacency(u).clone();
             for v in ids {
-                relax(u, v, self.graph);
+                relax(u, v, self.graph, &mut self.q);
             }
         }
     }
@@ -56,9 +57,10 @@ impl<'a> Dijkstra<'a> {
     }
 }
 
-fn relax(u: usize, v: usize, graph: &mut Graph) {
-    let u_d = graph.get_nodes()[u].get_distance();
-    let v_d = graph.get_nodes()[v].get_distance();
+
+fn relax(u: usize, v: usize, graph: &mut Graph, q: &mut BinaryHeap<Reverse<(i32, usize)>>) {
+    let u_d = graph.get_node(u).unwrap().get_distance();
+    let v_d = graph.get_node(v).unwrap().get_distance();
     let weight = graph.get_weight(u, v);
 
     if u_d == i32::MAX {
@@ -71,9 +73,10 @@ fn relax(u: usize, v: usize, graph: &mut Graph) {
         let v_node = graph.get_node_mut(v).unwrap();
         v_node.set_distance(new_d);
         v_node.set_pi(Some(u));
+
+        q.push(Reverse((new_d, v)));
     }
 }
-
 
 fn initialize_single_source(graph: &mut Graph, source: usize) {
     for node in graph.get_nodes_mut() {

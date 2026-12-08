@@ -2,6 +2,7 @@ use std::collections::{HashMap, VecDeque};
 use std::thread::current;
 use rand::random;
 use crate::globals::map::carrier::Carrier;
+use crate::globals::map::dispatch::Dispatch;
 use crate::globals::orientation::{flip_orientation, Orientation};
 use crate::logic::algo::shortest_path::Dijkstra;
 use crate::logic::graph::collision::bubble_manager::BubbleManager;
@@ -58,7 +59,7 @@ pub struct Traversal<'a> {
 }
 
 impl<'a> Traversal<'a> {
-    pub fn new(graph: &'a Graph, mut carriers: Vec<&'a mut Carrier>, container_mapping: HashMap<usize, Vec<usize>>) -> Self {
+    pub fn new(graph: &'a Graph, mut carriers: Vec<&'a mut Carrier>, container_mapping: HashMap<usize, Vec<usize>>, dispatches: Vec<Dispatch>) -> Self {
         for carrier in carriers.iter_mut() {
             let node_id = graph
                 .get_nodes()
@@ -69,8 +70,13 @@ impl<'a> Traversal<'a> {
             carrier.set_current_node_position(node_id);
         }
 
-        let mut man = BubbleManager::new(graph.clone());
+        let mut man = BubbleManager::new(graph.clone(), dispatches);
         man.create_bubbles();
+
+        // Force lock the initial carrier nodes
+        for carrier in carriers.iter() {
+            man.force_lock(carrier.get_current_node_position(), carrier.get_id());
+        }
 
         Traversal {
             template_graph: graph,
@@ -89,6 +95,12 @@ impl<'a> Traversal<'a> {
         self.carriers.iter()
             .find(|c| c.get_id() == carrier_id)
             .map(|c| c.get_assignment())
+    }
+
+    fn carrier_index(&self, carrier_id: usize) -> usize {
+        self.carriers.iter()
+            .position(|c| c.get_id() == carrier_id)
+            .expect("Carrier not found")
     }
 
     fn get_path(&self, graph: &Graph, destination: usize, current_node: usize) -> Option<VecDeque<usize>> {
@@ -128,7 +140,7 @@ impl<'a> Traversal<'a> {
         }
 
         let needs_path = self.carriers
-            .get(carrier_id)
+            .get(self.carrier_index(carrier_id))
             .unwrap()
             .path_length() == 0;
 
@@ -144,10 +156,6 @@ impl<'a> Traversal<'a> {
                 .unwrap()
                 .set_path(path.unwrap());
         }
-    }
-
-    fn get_node(&self, node_id: usize) -> Option<&'a Node> {
-        self.template_graph.get_node(node_id)
     }
 
     fn heading(&self, from: usize, to: usize) -> Orientation {
@@ -170,8 +178,8 @@ impl<'a> Traversal<'a> {
     }
 
     fn closest_waiting_node(&self, carrier_id: usize) -> usize {
-        let carrier = self.carriers.get(carrier_id).unwrap();
-        let here = self.get_node(carrier.get_current_node_position()).unwrap().get_coords();
+        let carrier = self.carriers.get(self.carrier_index(carrier_id)).unwrap();
+        let here = self.template_graph.get_node(carrier.get_current_node_position()).unwrap().get_coords();
 
         let blocked = self.bubble_manager.blocked_nodes_for(carrier_id);
 
@@ -193,8 +201,7 @@ impl<'a> Traversal<'a> {
     }
 
     pub fn unload_container_from_carrier(&mut self, carrier_id: usize) {
-        let current_node = self.carriers.get(carrier_id).unwrap().get_current_node_position();
-        eprintln!("UNLOAD carrier {carrier_id} at node {current_node}");
+        let current_node = self.carriers.get(self.carrier_index(carrier_id)).unwrap().get_current_node_position();
 
         let container_id = self.carriers
             .get(carrier_id).unwrap()
@@ -204,14 +211,20 @@ impl<'a> Traversal<'a> {
             .get_mut(carrier_id).unwrap()
             .set_container_id(None);
 
+        match self.template_graph.get_node(current_node).unwrap().get_type() {
+            NodeType::DispatchZone { .. } => {
+                return;
+            }
+            _ => {}
+        }
+
         self.container_mapping
             .entry(current_node)
             .or_default().push(container_id);
     }
 
     pub fn load_container_onto_carrier(&mut self, carrier_id: usize, container_id: usize) {
-        let current_node = self.carriers.get(carrier_id).unwrap().get_current_node_position();
-        eprintln!("LOAD carrier {carrier_id} container {container_id} at node {current_node}");
+        let current_node = self.carriers.get(self.carrier_index(carrier_id)).unwrap().get_current_node_position();
 
         // Can only pop if the container was on a storage area, not on a dispatch area
         let entry = self.container_mapping
@@ -219,7 +232,11 @@ impl<'a> Traversal<'a> {
             .or_default();
 
         if !entry.is_empty() {
-            entry.pop().unwrap();
+            let index = entry.iter()
+                .position(|&id| id == container_id)
+                .expect("Container not found at storage node");
+
+            entry.remove(index);
         }
 
         let carrier = self.carriers
@@ -248,10 +265,12 @@ impl<'a> Traversal<'a> {
         current_node: usize,
     ) -> NextNodeResult {
 
-        self.bubble_manager.unlock_nodes(carrier_id);
+        let node = self.template_graph.get_node(self.carriers.get(self.carrier_index(carrier_id)).unwrap().get_current_node_position()).unwrap();
+        self.bubble_manager.unlock_nodes(carrier_id, node);
 
         if !self.bubble_manager.try_and_lock_node(current_node, carrier_id) {
-            panic!("Cannot lock previous locked node");
+            self.bubble_manager.force_lock(current_node, carrier_id);
+            println!("AAAAAAAAAAAAAAAA")
         }
 
         if self.bubble_manager.try_and_lock_node(next_node, carrier_id) {
@@ -283,7 +302,49 @@ impl<'a> Traversal<'a> {
                 }
             }
         }
-        
+
+        if random() {
+            let mut waiting_graph = self.bubble_manager
+                .create_new_weighted_graph(carrier_id, current_node);
+
+            //waiting_graph.export_svg("deb_graph.svg");
+
+            let wait_des = self.closest_waiting_node(carrier_id);
+            {
+                let mut sp = Dijkstra::new(&mut waiting_graph);
+                sp.solve(wait_des);
+            }
+
+            let path1 = self.get_path(&waiting_graph, wait_des, current_node);
+
+            let mut all_graph = self.template_graph.clone();
+
+            {
+                let mut sp = Dijkstra::new(&mut all_graph);
+                sp.solve(destination_node);
+            }
+
+            let mut path2 = self.get_path(&all_graph, destination_node, wait_des);
+
+            if let Some(mut path) = path1 {
+                if let Some(&first_node) = path.front() {
+                    // Make sure the alternative first node is actually adjacent.
+                    if self.template_graph.get_edge(current_node, first_node).is_some()
+                        && self.bubble_manager.try_and_lock_node(first_node, carrier_id)
+                    {
+                        if let Some(mut second_path) = path2 {
+                            path.append(&mut second_path);
+                            return NextNodeResult::Rerouted(path);
+                        } else {
+                            all_graph.export_svg("deb_graph.svg");
+                            panic!("Ai Caramba, check deb_graph.svg to locate the issue");
+                        }
+
+                    }
+                }
+            }
+        }
+
         NextNodeResult::Wait
     }
 
@@ -308,11 +369,14 @@ impl<'a> Traversal<'a> {
             .get_current_node_position();
 
         // Solve for destination node.
-        self.solve(current_node_id, destination_node, carrier_id);
+        if self.carriers.get(self.carrier_index(carrier_id)).unwrap().path_length() == 0 {
+            self.solve(current_node_id, destination_node, carrier_id);
+        }
 
         // Already at destination.
         if current_node_id == destination_node {
-            self.bubble_manager.unlock_nodes(carrier_id);
+            let node = self.template_graph.get_node(self.carriers.get(self.carrier_index(carrier_id)).unwrap().get_current_node_position()).unwrap();
+            self.bubble_manager.unlock_nodes(carrier_id, node);
             self.bubble_manager.try_and_lock_node(current_node_id, carrier_id);
             return None;
         }
@@ -340,7 +404,8 @@ impl<'a> Traversal<'a> {
             }
 
             NextNodeResult::Rerouted(path) => {
-                let carrier = self.carriers.get_mut(carrier_id).unwrap();
+                let index = self.carrier_index(carrier_id);
+                let carrier = self.carriers.get_mut(index).unwrap();
                 carrier.set_path(path);
                 next_node = carrier.pop_from_path().unwrap();
             }
@@ -359,7 +424,8 @@ impl<'a> Traversal<'a> {
         let distance = self.calculate_distance(current_node_id, next_node);
 
         // Update carrier.
-        let carrier = self.carriers.get_mut(carrier_id).unwrap();
+        let index = self.carrier_index(carrier_id);
+        let carrier = self.carriers.get_mut(index).unwrap();
 
         if let Some(face) = face {
             carrier.set_orientation(face);
