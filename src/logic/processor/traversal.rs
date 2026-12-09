@@ -306,9 +306,7 @@ impl<'a> Traversal<'a> {
         if random() {
             let mut waiting_graph = self.bubble_manager
                 .create_new_weighted_graph(carrier_id, current_node);
-
-            //waiting_graph.export_svg("deb_graph.svg");
-
+            
             let wait_des = self.closest_waiting_node(carrier_id);
             {
                 let mut sp = Dijkstra::new(&mut waiting_graph);

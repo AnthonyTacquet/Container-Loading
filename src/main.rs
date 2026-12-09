@@ -13,7 +13,7 @@ use logic::graph::graph_translator::GraphTranslation;
 use logic::processor::deman_pool::DemandPool;
 use logic::processor::task_manager::TaskManager;
 
-const RESOURCE_NAME: &str = "toy";
+const RESOURCE_NAME: &str = "tiny_basic_00";
 
 fn run(name: &str) -> Result<(), String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -62,8 +62,14 @@ fn run(name: &str) -> Result<(), String> {
 }
 
 fn main() {
+    use std::time::Instant;
+    let now = Instant::now();
+
     if let Err(e) = run(RESOURCE_NAME) {
         eprintln!("error: {e}");
         std::process::exit(1);
     }
+
+    let elapsed = now.elapsed().as_secs_f32();
+    println!("Elapsed: {:.3?}", elapsed);
 }
