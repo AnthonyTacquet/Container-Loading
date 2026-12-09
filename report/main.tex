@@ -14,7 +14,7 @@
 \usepackage{balance}
 \usepackage{xcolor}
 \usepackage{svg}
-\usepackage{float}
+\usepackage{stfloats}
 \usepackage[normalem]{ulem}
 \usepackage{acronym}
 \usepackage{glossaries}
@@ -98,13 +98,13 @@ right=1.5cm
 	]
 	
 	\section{Strategy}
-	At the start of our program we start out by reading in the instance input files and placing the data in a object-oriented structure. The main class that holds all other object is called the \texttt{map} class. This class contains objects such as a list of \texttt{storages}, \texttt{dispatches}, \texttt{carriers} and \texttt{demands}.
+	The program starts out by reading in an instance input files and placing the data in a object-oriented structure. The \texttt{map} class contains all data in a similar structure as provided by the input files. This class contains lists of objects such as \texttt{storages}, \texttt{dispatches}, \texttt{carriers} and \texttt{demands}.
 	
-	We use this \texttt{map} object to create a graph, we explain the structure of this graph in \autoref{subsec:graph}. We also use the operations in this \texttt{map} object to create so called \texttt{demand pools}. I'll explain the working of demand pools in \autoref{subsec:assignment}.
+	This \texttt{map} object is then used to create a graph. The operations in this \texttt{map} object are used to create so called \texttt{demand pools}.
 	
-	For the creation of our \texttt{tasks} --- which will eventually be translated to output files --- we use a class called the \texttt{task manager}, this class coordinates the assignment of the carriers and the traversal of the carriers.
+	For the creation of \texttt{tasks} --- which will eventually correspond to lines in the output file --- use a class called the \texttt{task manager}, this class coordinates the assignment of the carriers and the traversal of the carriers.
 	
-	The traversal of the carriers is coordinated by a class called the \texttt{traversal} class, this class checks the orientation of a carrier and determines the distances to travel in a node-to-node basis. This class also uses a \texttt{shortest path algorithm} to determine the route a carrier has to take, this is explained further in \autoref{subsec:spa}.
+	The traversal of the carriers is managed by a class called the \texttt{traversal} class, this class checks the orientation of a carrier and determines the distances to travel in a node-to-node basis. This class also uses a \texttt{shortest path algorithm} to determine routes.
 	
 	\subsection{Graph Structure}
 	\label{subsec:graph}
@@ -117,53 +117,51 @@ right=1.5cm
 		\item Crossing 
 	\end{itemize}
 	
-	\noindent We make sure to connect storage nodes with each other and also connect them to crossings. Crossings also connect dispatch nodes and waiting zones.
+	\noindent Storage nodes are connected to each other in a column fashion and also connected to nearby crossings. Crossings also connect dispatch zones and waiting zones.
 	
 	\subsubsection{Waiting Zone}
 	
 	The idea of waiting zones is to provide a location for a carrier where it can wait for:
 	\begin{itemize}[nosep]
-		\item another carrier to pick up or drop off a container on dispatch first
-		\item other carriers to finish an operation
-		\item a crane to pick up a container from the dispatch node
+		\item another carrier to pick up or drop off a container on a dispatch zone;
+		\item another carriers to finish an operation;
+		\item a crane to pick up a container from the dispatch zone.
 	\end{itemize}
 	
-	\noindent Waiting zones are placed (when possible) a few units below the lowest point present on the map (often dispatch node). If placement fall outside the map boundaries we place a waiting zone at the right hand side of the dispatch zone.
+	\noindent Waiting zones are placed (when possible) a few units below the lowest point on the map (this is often a dispatch node). If such a placement falls outside the map boundaries, the waiting node is placed at the right side of the dispatch node.
 	
 	\subsubsection{Crossing}
 	
-	Crossings between storage sections are placed according to a required gap and a spacing distance. This means that when a gap (x and y direction) of more than a specified amount occurs we place a crossing between them where a minimal spacing is guaranteed.
+	Crossings between storage sections are placed according to a required gap and a spacing distance. This means that when a gap of more than a specified amount (in both x and y direction) occurs, a crossings are placed between them where a minimal spacing is guaranteed.
 	
-	Extra crossings are placed at the left, right and top edges of the map, to allow our path determination multiple feasible routes.
+	Extra crossings are placed at the left, right and top edges of the map, to allow our path determination algorithm multiple feasible routes.
 	
-	The spacing and gap parameters are crucial to prevent/reduce collisions.
+	The spacing and gap parameters are crucial to prevent/reduce collisions, this will be explained further.
 	
 	\subsection{Shortest Path Algorithm \& Collision Prevention}
 	\label{subsec:spa}
 	
-	The algorithm is simply Dijkstra's Shortest Path Algorithm, that determines the path a carrier has to take. During calculation of this path we assume no obstruction of any other carrier or other circumstances.
+	The algorithm is based on Dijkstra's Shortest Path Algorithm as described in \cite{algorithm-book}, which determines the path a carrier has to take. During calculation of this path we assume no obstruction from any other carrier.
 	
-	Whenever a carrier is unable to move to the next node --- because it is locked by another carrier --- it has two options. Either it can wait a few time units, or it can calculate an alternate path to its destination.
+	Whenever a carrier is unable to move to the next node --- because it is locked by another carrier --- it has two options. Either it can wait a few time units, or it can calculate an alternate path to its destination (determined randomly).
 	
-	To calculate an alternate path a graph is constructed where all edges of locked nodes have a near infinite weight. We then calculate a new path to the destination and add it to the carriers objective if the path is feasible.
+	To calculate an alternate path a graph is constructed where all edges of locked nodes have a near infinite weight. Then calculate a new path to the destination and add it to the carriers objective if the path is feasible.
 	
-	If the path is infeasible, we again construct an alternate path, but this time to a feasible waiting zone, and from that waiting zone we determine an \texttt{unrestricted} path to its destination.
-	
-	\vspace{6pt}
+	If the path is infeasible, a an alternate path is constructed again, but this time to a feasible waiting zone instead, and from that waiting zone an \texttt{unrestricted} path to its destination need to be determined and appended.
 
-	\noindent In order to tackle collisions an object of the \texttt{Bubble Manager} is created.
+	In order to tackle collisions an object of the \texttt{Bubble Manager} is created.
 	
-	This object creates bubbles and lockable dispatch zones. A bubble is a collection of nodes that fall in a certain range of a \texttt{parent} node. A lockable dispatch zone is a collection of nodes that requires to be locked so that no carrier is present in the except for max one.
+	This object creates bubbles and lockable dispatch zones. A bubble is a collection of nodes that fall in a certain range of a \texttt{parent} node. A lockable dispatch zone is a collection of nodes that can be locked so that no carrier is present in the dispatch zone except for at most one.
 	
-	At the start of the program each carrier creates a lock on the bubble where it is currently standing on. And locks the bubble/lockable dispatch zone where it is travelling to next. Each carrier can lock at most two bubbles, and keeps a lock onto the dispatch zone until it has left (that way the crane has enough time to pick up the container).
+	At the start of the program each carrier creates a lock on the bubble where it is currently standing on. A carrier also locks the bubble/lockable dispatch zone where it will travel to next. Each carrier can lock at most two bubbles, and keeps a lock onto the dispatch zone until it has left (that way a crane has enough time to pick up the container without disruption).
 	
 	% Explain how multiple carriers can receive an assignment
 	\section{Assignment Coordination} 
 	\label{subsec:assignment}
 	
-	A \texttt{demand pool} is created for each crane, all carriers supplicant to that crane access the same \texttt{demand pool}. 
+	A \texttt{demand pool} is created for each crane, all carriers supplicant to that crane access the same \texttt{demand pool}. A demand pool can create assignments.
 	
-	A demand pool creates an assignment for a carrier whom asks for it and thus takes a crane operation and splits it up into sub-operations. These can be:
+	Assignments will always be given for those carriers who ask for it (until no more assignment can be provided). An assignment is a crane operation that is split up into sub-operations. These can be:
 	\begin{itemize}[nosep]
 		\item Drive And Pick Up
 		\item Drive And Drop Off
@@ -171,31 +169,58 @@ right=1.5cm
 		\item Wait
 	\end{itemize}
 	
-	\noindent A \texttt{load} operation would be split up into three pieces: \texttt{DriveAndPickUp}, \texttt{DriveAndDropOff} and \texttt{VisitWaitingZone}, this last sub-operation is mandatory, because a crane has to retrieve the container first. If we leave this last sub-operation absent, this carrier may receive an \texttt{unload} operation next which is structured as: \texttt{DriveAndPickUp} and \texttt{DriveAndDropOff}, but when this carrier is already positioned on top of the dispatch zone it might remove its previously placed container.
+	\noindent A \texttt{load} operation is split up into three pieces: \texttt{DriveAndPickUp}, \texttt{DriveAndDropOff} and \texttt{VisitWaitingZone}, this last sub-operation is not always mandatory. If this last sub-operation is absent, this carrier may receive an \texttt{unload} operation next which is structured as: \texttt{DriveAndPickUp} and \texttt{DriveAndDropOff}, but when this carrier is already positioned on top of the dispatch zone it might remove its previously placed container.
+	
+	The translation of storage and dispatch ids into node ids is done inside a graph translation class. It uses these node ids to create the sub-operations mentioned above. This class is a helper class for the demand pool class.
 	
 	\subsection{Race Conditions}
 	
-	You might have noticed that when assigning an operation to a carrier in some cases race condition might occur. 
+	You might have noticed that when assigning an operation to a carrier, a race condition might occur in some cases. 
 	
-	For example: take two carriers x and y. When carrier x further away from carrier y gets assigned an operation before carrier y does. And both have to pick up a container from the same dispatch zone, but carrier y arrives before carrier x does and this way picks up the container for the operation assigned to carrier x and vice versa.
+	For example: take two carriers x and y. Carrier x gets assigned an operation before carrier y does. Both have to pick up a container from the same dispatch zone, but carrier y arrives before carrier x does and this way picks up the container assigned to carrier x and vice versa.
 	
-	The same situation occurs for dropping of container, but this situation is linked to shipments.
+	A similar problem occurs when dropping off a container, for example: A carrier drops off a container meant for an upcoming shipment.
 	
-	To prevent the first issue we use a \texttt{pending pickups} list that maintains an order in which container have to be picked up.
+	To prevent the first issue a \texttt{pending pickups} list is used that maintains an order in which containers have to be picked up.
 	
-	To prevent the shipment issue, a windowing method is used that keeps track of the lowest currently assigned operation and highest currently assigned operation. This windowing method enforces sequencing by only allowing drop offs to occur when your carrier has the currently lowest operation, otherwise a carrier has to visit a waiting zone and wait.
+	To prevent the shipment issue, a windowing method is used that keeps track of the highest and lowest currently assigned operations. This windowing method enforces sequencing by only allowing drop offs to occur when a carrier has the currently lowest operation, otherwise a carrier has to visit a waiting zone and wait.
+	
+	\section{Limitations}
+	This chapter lists some of the limitation my current program has.
+	
+	\subsection{Feasibility}
+	Feasibility is harder to ensure with increasing carriers for the same crane. This is also notable in \autoref{tab:results} where we can clearly see that the larger the instance (increase in carrier and map size) the longer it takes to solve this instance. Of course this could also be due to the size of the map, but based on the logs/output of the program it looks like more of a re-routing and collisions prevention issue.
+	
+	A rare but possible scenario could be that three carriers are stuck near a dispatch and waiting zone, where non of them can escape. This phenomenon is called a \texttt{deadlock}. An example is shown in \autoref{fig:deadlock}.
+	
+	\begin{figure}[htbp]
+		\centering
+		\includegraphics[width=0.60\columnwidth]{media/deadlock2.jpg}
+		\caption{Example of possible deadlock}
+		\label{fig:deadlock}
+	\end{figure}
+	
+	\subsection{Trade-Offs}
+	Increasing the bubble size may introduce infeasibilities and longer computation times, but may prevent collisions. While lower bubble sizes may reduce computation times and increase feasibility, but may increase collisions. This can be determined from \autoref{tab:results}.
+	
+	\subsection{Additional Limitations}
+	The program makes a few assumptions regarding the initial state and the graph structure.
+	
+	First, the program assumes that a carrier is located on a valid node at the start of the program, because this assumption was valid for all tested instances.
+	
+	Secondly, the collision prevention system cannot handle edges in a graph that cross each other without there being a crossing node between them. If such crossings occur node, locking would fail to work and collisions could occur.
+	
+	Lastly, in the graph builder we set the gap and spacing distance to safe values to prevent crossings to be located to close to storage nodes. This is an important concern since carriers could try to turn in the vicinity of a storage node and collide with containers stacked there.
 	
 	\section{Results}
 	
-	Measurements taken in \autoref{tab:results} are not averages, these are moment measurements and may vary. The program contains a certain randomness which also have effect on certain elements of this table.
-	
-	\begin{table*}[t]
+	\begin{table*}[!t]
 		\centering
 		\caption{Overview of experimental results}
 		\label{tab:results}
 		\begin{tabular}{lcccc}
 			\toprule
-			Instance & Computation Time (s) & Status (feasibility) & Collision(s) & Make span \\
+			Instance & Computation Time (s) & Status (feasibility) \textsuperscript{1} & Collision(s) & Make Span \\
 			\midrule
 			Toy & 0.002 & F & 0 & 315 \\
 			Tiny Basic 00 & 0.007 & F & 0 & 606 \\
@@ -208,22 +233,36 @@ right=1.5cm
 			Large Basic 01 & 81.434 & F & 1 & 11237 \\
 			\bottomrule
 		\end{tabular}
+		
+		\vspace{2pt}
+		\begin{minipage}{\linewidth}
+			\footnotesize
+			\textsuperscript{1} F stand for feasible and IF stands for infeasible
+		\end{minipage}
 	\end{table*}
 	
-	\section{Limitations}
-	\dots
+	Measurements taken in \autoref{tab:results} are not averages, these are moment measurements and may vary from machine to machine. The program contains a certain randomness which also has effect on some features of this table.
 	
-	\subsection{Feasibility}
-	Feasibility is harder to ensure the moment carriers for the same crane increase. This is also visible in \autoref{tab:results} where we can clearly see that the larger the instance (increase in carrier and map) the longer it takes to solve this instance. Of course this could also be due to the size of the map, but based on the logs/output of the program it looks like more of a re-routing and collisions prevention issue.
+	Since an increase in carriers introduces more waiting times and re-routings to occur, the routes for larger instances are often in-efficient.
 	
-	\subsection{Trade-Offs}
-	Increasing bubble size may introduce infeasibilities and longer computation times, but may prevent collisions. While lower bubble sizes may reduce computation times and increase feasibility, but may increase collisions. This can be seen in \autoref{tab:results}.
+	Feasibility was ensured by lowering bubble sizes, this did in turn introduce more collisions for some instances. Nonetheless there should be a \texttt{sweet spot} somewhere in the parameter tuning, not only for bubble size but also for the gap and spacing distance discussed earlier.
 	
-	\subsection{Other}
+	\nocite{*}
+	\printbibliography
 	
-	Carriers that are not located on a node to start with.
+	\clearpage
+	\onecolumn
 	
-	%\nocite{*}
-	%\printbibliography
+	\appendix
+	\section{Graph Structure}
+	\label{app:graph}
+	
+	\begin{figure}[htbp]
+		\centering
+		\includegraphics[width=0.31\textwidth]{media/graph.pdf}
+		\caption{Structure of the \texttt{tiny\_basic\_00} graph}
+		\label{fig:appendix-graph}
+	\end{figure}
+	
 	
 \end{document}
