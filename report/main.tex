@@ -13,6 +13,7 @@
 \usepackage{comment}
 \usepackage{balance}
 \usepackage{xcolor}
+\usepackage{pgfplots}
 \usepackage{svg}
 \usepackage{stfloats}
 \usepackage[normalem]{ulem}
@@ -47,10 +48,14 @@ right=1.5cm
 
 \makeglossaries
 
+\usetikzlibrary{matrix}
+
 \usepackage[backend=biber, style=ieee]{biblatex}
 \addbibresource{references.bib}
 
 \sethlcolor{yellow!30}
+
+\pgfplotsset{compat=1.18}
 
 \newcommand{\todo}[1]{%
 	\textcolor{red}{TODO: \hl{#1}}%
@@ -118,6 +123,61 @@ right=1.5cm
 	\end{itemize}
 	
 	\noindent Storage nodes are connected to each other in a columnar fashion and connect to nearby crossings. Crossings also connect dispatch zones and waiting zones.
+	
+	\begin{figure}[!htbp]
+		\centering
+		\begin{tikzpicture}[
+			vertex/.style={circle, draw, minimum size=6mm, thick},
+			unit/.style={vertex, fill=blue!20},
+			dispatch/.style={vertex, fill=orange!20},
+			wait/.style={vertex, fill=green!20},
+			cross/.style={vertex, fill=gray!20},
+			edge/.style={thick},
+			dots/.style={dashed},
+			weight/.style={midway, fill=white, inner sep=2pt}
+			]
+			
+			% Vertices
+			\node[unit] (X) at (0,4) {1};
+			\node[unit] (Y) at (3,4) {2};
+			\node[cross] (A) at (0,2) {3};
+			\node[cross] (B) at (3,2) {4};
+			\node[cross] (C) at (0,0) {5};
+			\node[cross] (D) at (3,0) {6};
+			\node[dispatch] (E) at (1.7,0) {7};
+			\node[wait] (F) at (6,0) {8};
+			
+			% Weighted edges
+			\draw[edge] (A) -- node[weight, left] {6} (C);
+			\draw[edge] (B) -- node[weight, left] {6} (D);
+			\draw[edge] (C) -- node[weight, above] {2} (E);
+			\draw[edge] (E) -- node[weight, above] {1} (D);
+			\draw[edge] (D) -- node[weight, above] {8} (F);
+			\draw[dots] (A) -- node[weight, left] {} (X);
+			\draw[dots] (B) -- node[weight, left] {} (Y);
+			
+			
+			% Legend
+			\begin{scope}[shift={(0,-1)}]
+				
+				% Legend entries
+				\node[unit, minimum size=5mm] at (0.25,-0.25) {};
+				\node[anchor=west, text=black] at (0.55,-0.25) {Unit};
+				
+				\node[dispatch, minimum size=5mm] at (0.25,-0.75) {};
+				\node[anchor=west, text=black] at (0.55,-0.75) {Dispatch};
+				
+				\node[wait, minimum size=5mm] at (3.25,-0.25) {};
+				\node[anchor=west, text=black] at (3.55,-0.25) {Waiting zone};
+				
+				\node[cross, minimum size=5mm] at (3.25,-0.75) {};
+				\node[anchor=west, text=black] at (3.55,-0.75) {Crossing};
+			\end{scope}
+			
+		\end{tikzpicture}
+		\caption{Example of graph structure}
+		\label{fig:graph}
+	\end{figure}
 	
 	\subsubsection{Waiting Zone}
 	
@@ -191,17 +251,107 @@ right=1.5cm
 	\subsection{Feasibility}
 	Feasibility is harder to ensure with increasing carriers for the same crane. This is also noticeable in \autoref{tab:results} where we can clearly see that the larger the instance (increase in carriers and map size) the longer it takes to solve this instance. Of course this could also be due to the size of the map, but based on the logs/output of the program it looks like more of a re-routing and collisions prevention issue.
 	
-	A rare but possible scenario could be that three carriers are stuck near a dispatch and waiting zone, where non of them can escape. This phenomenon is called a \texttt{deadlock}. An example is shown in \autoref{fig:deadlock}.
+	A rare but possible scenario could be that three carriers are stuck near a dispatch and waiting zone, where non of them can escape.
 	
-	\begin{figure}[htbp]
-		\centering
-		\includegraphics[width=0.60\columnwidth]{media/deadlock2.jpg}
-		\caption{Example of possible deadlock}
-		\label{fig:deadlock}
-	\end{figure}
+	% This phenomenon is called a \texttt{deadlock}. An example is shown in \autoref{fig:deadlock}.
+	
+	%\begin{figure}[htbp]
+%		\centering
+%		\includegraphics[width=0.60\columnwidth]{media/deadlock2.jpg}
+%		\caption{Example of possible deadlock}
+%		\label{fig:deadlock}
+%	\end{figure}
 	
 	\subsection{Trade-Offs}
 	Increasing the bubble size may introduce infeasibilities and longer computation times, but may prevent collisions. While lower bubble sizes may reduce computation times and increase feasibility and collisions.
+	
+	\autoref{fig:bubbles} a shows that the longest point from the centre of the carrier (which is 4x8) is 4.47. Since this is the longest point for one carrier, and collisions should be avoided between pairs of carrier, our bubble size should be twice as large. Therefore a safe value for the bubble size is $\lceil 2 \cdot 4.47 \rceil = 9$.
+	
+		
+	\begin{figure}[!htbp]
+		\centering
+
+		\begin{tikzpicture}[
+			thick,
+			dot/.style={circle, draw, minimum size=2.5mm, inner sep=0pt}
+			]
+			
+			% Pythagoras triangle
+			\draw (0,1.3) -- (1,1.3) -- (1,0) -- cycle;
+			\draw (0.8,1.3) -- (0.8,1.1) -- (1,1.1);
+			
+			% Side labels
+			\node[above] at (0.5,1.3) {$2$};
+			\node[right] at (1,0.65) {$4$};
+			\node[below left] at (0.5,0.65) {$\approx 4.47$};
+			
+			% First bubble
+			\coordinate (A) at (2.7,0.65);
+			\draw (A) circle (0.55);
+			
+			\node[dot] at (A) {};
+			\node[dot] at (2.7,1.35) {};
+			\node[dot] at (2.7,-0.05) {};
+			\node[dot] at (2,0.65) {};
+			\node[dot] at (3.4,0.65) {};
+			
+			% Second bubble
+			\coordinate (B) at (5.5,0.65);
+			\draw (B) circle (0.9);
+			
+			\node[dot] at (B) {};
+			\node[dot] at (5.5,1.35) {};
+			\node[dot] at (5.5,-0.05) {};
+			\node[dot] at (4.8,0.65) {};
+			\node[dot] at (6.2,0.65) {};
+			
+			% Subfigure labels
+			\node at (0.5,-0.8) {\textbf{(a)}};
+			\node at (2.7,-0.8) {\textbf{(b)}};
+			\node at (5.5,-0.8) {\textbf{(c)}};
+			
+		\end{tikzpicture}
+		\caption{Minimal bubble sizes and optimal node spacing distance}
+		\label{fig:bubbles}
+	\end{figure}
+	
+	A bubble size of $9$ can impact performance, and to tackle this we could set a minimum spacing distance of $10$ between pairs of nodes. This would theoretically decrease node locking contention, since bubbles would contain less nodes (\autoref{fig:bubbles} b and c), a result on the performance can be seen in \autoref{fig:spacing-distance}.
+	
+	Another explanation could be that the SPA solved quicker, because there are less nodes.
+	
+	\begin{figure}[!htbp]
+		\centering
+		\begin{tikzpicture}
+			\begin{scope}[xshift=-3mm]
+				\begin{axis}[
+					width=7cm,
+					height=4cm,
+					scale only axis,
+					xlabel={Spacing Distance},
+					ylabel={Computation Time (s)},
+					ymode=log,
+					grid=major,
+					legend pos=north east,
+					tick label style={font=\tiny},
+					label style={font=\scriptsize},
+					]
+					\addplot[thick, mark=square*] coordinates {
+						(1,88.4708) (2,9.1082) (3,3.5812) (4,1.5118) (5,0.9536) (6,0.7384) (7,0.4418) (8,0.5048) (9,0.4308) (10,0.3582) (11,0.2766)
+					};
+					\addlegendentry{Normal Basic 00}
+					
+					\addplot[dashed, mark=square] coordinates {
+						(1,95.0444) (2,7.5896) (3,2.7006) (4,1.6158) (5,0.8196) (6,0.7506) (7,0.5146) (8,0.4068) (9,0.3730) (10,0.3056) (11,0.2772)
+					};
+					\addlegendentry{Normal Basic 01}
+				\end{axis}
+			\end{scope}
+		\end{tikzpicture}
+		\caption{Impact spacing distance on runtime. Max gap set to $6$}
+		\label{fig:spacing-distance}
+	\end{figure}
+	
+	%Tests for smaller instances were skipped due to already fast run time speeds \autoref{fig:spacing-distance}.
 	
 	\subsection{Additional Limitations}
 	The program makes a few assumptions regarding the initial state and the graph structure.
@@ -214,34 +364,38 @@ right=1.5cm
 	
 	\section{Results}
 	
-	\begin{table*}[!t]
+	\begin{table}[!htbp]
 		\centering
+		%\setlength{\tabcolsep}{4pt}
 		\caption{Overview of experimental results}
 		\label{tab:results}
 		\begin{tabular}{lcccc}
 			\toprule
-			Instance & Computation Time (s) & Status (feasibility) \textsuperscript{1} & Collision(s) & Make Span \\
+			Instance & Time & Feas. & Coll. & Span \\
 			\midrule
-			Toy & 0.002 & F & 0 & 315 \\
-			Tiny Basic 00 & 0.007 & F & 0 & 606 \\
-			Tiny Basic 01 & 0.007 & F & 0 & 526 \\
-			Small Basic 00 &  0.045 & F & 0 & 1313 \\
-			Small Basic 01 & 0.045 & F & 0 & 1498 \\
-			Normal Basic 00 & 6.145 & F & 0 & 5467 \\
-			Normal Basic 01 & 5.053 & F & 1 & 4979 \\
-			Large Basic 00 & 75.075 & F & 0 & 11248 \\
-			Large Basic 01 & 81.434 & F & 1 & 11237 \\
+			Toy & 0.002 & Yes & 0 & 315 \\
+			Tiny Basic 00 & 0.007 & Yes & 0 & 606 \\
+			Tiny Basic 01 & 0.007 & Yes & 0 & 526 \\
+			Small Basic 00 &  0.045 & Yes & 0 & 1313 \\
+			Small Basic 01 & 0.045 & Yes & 0 & 1498 \\
+			Normal Basic 00 & 0.3696 & Yes & 0 & 6009 \\ % start
+			Normal Basic 01 & 0.2934 & Yes & 0 & 5281 \\
+			Large Basic 00 & 75.075 & Yes & 0 & 11248 \\
+			Large Basic 01 & 81.434 & Yes & 1 & 11237 \\
 			\bottomrule
 		\end{tabular}
 		
-		\vspace{2pt}
+		
+		\vspace{2mm}
 		\begin{minipage}{\linewidth}
 			\footnotesize
-			\textsuperscript{1} F stand for feasible and IF stands for infeasible
+			\textit{Note.} Feas. = Feasible; Coll. = Number of collisions;
+			Span = Makespan; Time = Runtime in seconds.\\
+			Settings: Gap = 6, Spacing Distance = 10, Bubble Size = 9
 		\end{minipage}
-	\end{table*}
+	\end{table}
 	
-	Measurements taken in \autoref{tab:results} are not averages, these are point-in-time measurements and may vary from machine to machine. The program contains a certain randomness which also has effect on some features of this table.
+	Measurements taken in \autoref{tab:results} and \autoref{fig:spacing-distance} averages (over 5 iterations). The program contains a certain randomness which also has effect on some features of this table.
 	
 	Since an increase in carriers introduces more waiting times and re-routings, the routes for larger instances are often in-efficient.
 	
@@ -249,20 +403,5 @@ right=1.5cm
 	
 	\nocite{*}
 	\printbibliography
-	
-	\clearpage
-	\onecolumn
-	
-	\appendix
-	\section{Graph Structure}
-	\label{app:graph}
-	
-	\begin{figure}[htbp]
-		\centering
-		\includegraphics[width=0.31\textwidth]{media/graph.pdf}
-		\caption{Structure of the \texttt{tiny\_basic\_00} graph}
-		\label{fig:appendix-graph}
-	\end{figure}
-	
 	
 \end{document}

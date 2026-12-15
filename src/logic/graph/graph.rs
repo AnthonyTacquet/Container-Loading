@@ -1,6 +1,7 @@
 use std::collections::HashMap;
+use crate::globals::map::coordinate::Coordinate;
 use crate::logic::graph::edge::Edge;
-use crate::logic::graph::node::Node;
+use crate::logic::graph::node::{Node, NodeType};
 
 #[derive(Clone)]
 pub struct Graph {
@@ -15,14 +16,12 @@ impl Graph {
         Graph { next_id: 0, nodes: Vec::new(), edges: Vec::new(), adjacencies: Vec::new() }
     }
 
-    pub fn get_new_node_id(&mut self) -> usize {
-        let next = self.next_id;
+    pub fn add_node(&mut self, node_type: NodeType, coords: Coordinate) -> usize {
+        let node_id = self.next_id;
+        let node = Node::new(node_id, node_type, coords);
         self.next_id += 1;
-        next
-    }
-
-    pub fn add_node(&mut self, node: Node) {
         self.nodes.push(node);
+        node_id
     }
 
     pub fn get_nodes(&self) -> &Vec<Node> {
@@ -34,11 +33,11 @@ impl Graph {
     }
     
     pub fn get_node_mut(&mut self, node: usize) -> Option<&mut Node> {
-        self.nodes.iter_mut().find(|e| e.get_node_id() == node)
+        self.nodes.get_mut(node)
     }
 
     pub fn get_node(&self, node: usize) -> Option<&Node> {
-        self.nodes.iter().find(|e| e.get_node_id() == node)
+        self.nodes.get(node)
     }
 
     pub fn add_edge(&mut self, edge: Edge) {

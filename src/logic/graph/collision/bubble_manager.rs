@@ -35,7 +35,7 @@ impl BubbleManager {
     pub fn create_bubbles(&mut self) {
         self.mapping.clear();
 
-        let bubble_radius = 6;
+        let bubble_radius = 9;
 
         for node in self.graph.get_nodes() {
             let x = node.get_coords().get_x();

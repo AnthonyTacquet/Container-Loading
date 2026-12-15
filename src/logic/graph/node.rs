@@ -49,6 +49,10 @@ impl Node {
         self.node_id
     }
 
+    pub fn set_node_id(&mut self, node_id: usize) {
+        self.node_id = node_id;
+    }
+
     pub fn get_type(&self) -> &NodeType {
         &self.node_type
     }

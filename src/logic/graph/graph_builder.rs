@@ -37,10 +37,8 @@ impl<'a> GraphBuilder<'a> {
             let x = storage.get_coords().get_x();
             let y = storage.get_coords().get_y();
 
-            let new_id =self.graph.get_new_node_id();
             let coords = Coordinate::new(x + (w / 2), y + (h / 2));
-            let new_node = Node::new(new_id, node_type, coords);
-            self.graph.add_node(new_node);
+            let new_id = self.graph.add_node(node_type, coords);
 
             // Add containers to storage
             for container in storage.get_containers() {
@@ -72,10 +70,8 @@ impl<'a> GraphBuilder<'a> {
             let x = discharge.get_coords().get_x();
             let y = discharge.get_coords().get_y();
 
-            let new_id = self.graph.get_new_node_id();
             let coords = Coordinate::new(x + (w / 2), y + (h / 2));
-            let new_node = Node::new(new_id, node_type, coords);
-            self.graph.add_node(new_node);
+            self.graph.add_node(node_type, coords);
         }
     }
 
@@ -100,10 +96,8 @@ impl<'a> GraphBuilder<'a> {
             let x = largest_x + waiting_distance;
 
             let node_type = NodeType::WaitZone;
-            let new_id = self.graph.get_new_node_id();
             let coords = Coordinate::new(x, lowest_y);
-            let new_node = Node::new(new_id, node_type, coords);
-            self.graph.add_node(new_node);
+            self.graph.add_node(node_type, coords);
 
             return;
         }
@@ -112,19 +106,15 @@ impl<'a> GraphBuilder<'a> {
             let y = lowest_y - waiting_distance;
 
             let node_type = NodeType::WaitZone;
-            let new_id = self.graph.get_new_node_id();
             let coords = Coordinate::new(x, y);
-            let new_node = Node::new(new_id, node_type, coords);
-            self.graph.add_node(new_node);
+            self.graph.add_node(node_type, coords);
         }
     }
 
     fn create_crossing(&mut self, x: i32, y: i32) {
         let node_type = NodeType::Crossing;
-        let new_id = self.graph.get_new_node_id();
         let coords = Coordinate::new(x, y);
-        let new_node = Node::new(new_id, node_type, coords);
-        self.graph.add_node(new_node);
+        self.graph.add_node(node_type, coords);
     }
 
     fn intermediate_x_crossings(x_coords: impl IntoIterator<Item = i32>, max_gap: i32, fill_step: i32) -> BTreeSet<i32> {
@@ -211,7 +201,9 @@ impl<'a> GraphBuilder<'a> {
             .map(|node| node.get_coords().get_y())
             .collect::<Vec<_>>();
 
-        let discrete_y = Self::intermediate_y_crossings(y_coords, 6, 6);
+        let fill_step = 10;
+
+        let discrete_y = Self::intermediate_y_crossings(y_coords, 6, fill_step);
 
         let highest_y = nodes.iter()
             .map(|node| node.get_coords().get_y())
@@ -223,7 +215,7 @@ impl<'a> GraphBuilder<'a> {
             .map(|node| node.get_coords().get_x())
             .collect();
 
-        let discrete_x = Self::intermediate_x_crossings(x_coords, 6, 8);
+        let discrete_x = Self::intermediate_x_crossings(x_coords, 6, fill_step);
 
         for x in discrete_x {
             // Create dispatch crossings
