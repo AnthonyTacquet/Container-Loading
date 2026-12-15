@@ -35,6 +35,9 @@ impl BubbleManager {
     pub fn create_bubbles(&mut self) {
         self.mapping.clear();
 
+        // A carrier is 4x8, so its corner sweeps a circle of radius sqrt(2^2+4^2)=4.47
+        // when it turns. Two carriers collide only if their centers are within
+        // 2*4.47 = 8.94 ~ 9 of each other. Use a circular bubble (Euclidean distance).
         let bubble_radius = 9;
 
         for node in self.graph.get_nodes() {
@@ -45,8 +48,9 @@ impl BubbleManager {
                 .get_nodes()
                 .iter()
                 .filter(|other| {
-                    (other.get_coords().get_x() - x).abs() <= bubble_radius
-                        && (other.get_coords().get_y() - y).abs() <= bubble_radius
+                    let dx = other.get_coords().get_x() - x;
+                    let dy = other.get_coords().get_y() - y;
+                    dx * dx + dy * dy < bubble_radius * bubble_radius
                 })
                 .map(|other| other.get_node_id())
                 .collect::<Vec<_>>();
