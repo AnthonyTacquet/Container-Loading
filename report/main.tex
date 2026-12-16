@@ -1,31 +1,21 @@
 \documentclass[twocolumn,a4paper,11pt]{article}
-\usepackage[utf8]{inputenc}
+
 \usepackage[T1]{fontenc}
 \usepackage[english]{babel}
 \usepackage{csquotes}
-\usepackage{fancyhdr}
-\usepackage[version=4]{mhchem}
-\usepackage{tabularx}
-\usepackage{booktabs}
-\usepackage{diagbox}
-\usepackage{multirow}
-\usepackage{listings}
-\usepackage{comment}
-\usepackage{balance}
-\usepackage{xcolor}
-\usepackage{pgfplots}
-\usepackage{svg}
-\usepackage{stfloats}
-\usepackage[normalem]{ulem}
-\usepackage{acronym}
-\usepackage{glossaries}
-\usepackage{hyperref}
-\usepackage{placeins}
-\usepackage{stfloats}
+\usepackage[
+top=2.4cm,
+bottom=2.4cm,
+left=1.5cm,
+right=1.5cm
+]{geometry}
 \usepackage[expansion=false]{microtype}
-\PassOptionsToPackage{hyphens}{url} 
-\usepackage{xurl}
-\usepackage{soul}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{pgfplots} % also loads tikz and xcolor
 \usepackage[
 backend=biber,
 style=ieee,
@@ -36,39 +26,30 @@ eprint=false,
 giveninits=true,
 maxnames=3
 ]{biblatex}
-\usepackage{enumitem}
-\usepackage{circuitikz}
-\usepackage{graphicx}
-\usepackage[
-top=2.4cm, 
-bottom=2.4cm, 
-left=1.5cm, 
-right=1.5cm
-]{geometry}
+\usepackage{hyperref}
 
-\makeglossaries
-
-\usetikzlibrary{matrix}
-
-\usepackage[backend=biber, style=ieee]{biblatex}
 \addbibresource{references.bib}
-
-\sethlcolor{yellow!30}
-
 \pgfplotsset{compat=1.18}
 
-\newcommand{\todo}[1]{%
-	\textcolor{red}{TODO: \hl{#1}}%
-}
+\renewcommand{\thesection}{\Roman{section}}
+\renewcommand{\thesubsection}{\thesection.\arabic{subsection}}
 
-\linespread{1}
 \setlength{\parskip}{2pt}
 \setlength{\parindent}{10pt}
+
+% --- Centered headings ---
+\titleformat{\section}
+{\normalfont\Large\bfseries\filcenter}{\thesection}{1em}{}
+\titleformat{\subsection}
+{\normalfont\large\bfseries\filcenter}{\thesubsection}{1em}{}
+
+\titlespacing*{\section}{0pt}{3.0ex}{0.5ex}
+\titlespacing*{\subsection}{0pt}{1.5ex}{0.5ex}
+\titlespacing*{\subsubsection}{0pt}{1.0ex}{0.5ex}
 
 % --- Page style ---
 \pagestyle{fancy}
 \fancyhf{}
-
 \fancyhead[L]{\textbf{Container Loading}}
 \fancyfoot[L]{AJ 26–27}
 \fancyfoot[C]{Anthony Tacquet}
@@ -107,9 +88,9 @@ right=1.5cm
 	
 	This \texttt{map} object is then used to create a graph. The operations in this \texttt{map} object are used to create so called \texttt{demand pools}.
 	
-	For the creation of \texttt{tasks} --- which will eventually correspond to lines in the output file --- use a class called the \texttt{task manager}, this class coordinates the assignment of the carriers and the traversal of the carriers.
+	For the creation of \texttt{tasks} --- which will eventually correspond to lines in the output file --- a class called \texttt{task manager} is implemented, this class coordinates the assignment of the carriers and the traversal of the carriers.
 	
-	The traversal of the carriers is managed by a class called the \texttt{traversal} class, this class checks the orientation of a carrier and determines the distances to travel on a node-to-node basis. This class also uses a \texttt{shortest path algorithm} to determine routes.
+	The traversal of the carriers is also managed by a class called the \texttt{traversal} class, this class checks the orientation of a carrier and determines the distances to travel on a node-to-node basis. This class also uses a \texttt{shortest path algorithm} to determine routes.
 	
 	\subsection{Graph Structure}
 	\label{subsec:graph}
@@ -122,7 +103,7 @@ right=1.5cm
 		\item Crossing 
 	\end{itemize}
 	
-	\noindent Storage nodes are connected to each other in a columnar fashion and connect to nearby crossings. Crossings also connect dispatch zones and waiting zones.
+	\noindent Storage nodes are connected to each other in a columnar fashion and connect to nearby crossings. Crossings also connect dispatch zones and waiting zones (see \autoref{fig:graph}).
 	
 	\begin{figure}[!htbp]
 		\centering
@@ -188,7 +169,7 @@ right=1.5cm
 		\item a crane to pick up a container from the dispatch zone.
 	\end{itemize}
 	
-	\noindent Waiting zones are placed (when possible) a few units below the lowest point on the map (this is often a dispatch node). If such a placement falls outside the map boundaries, the waiting node is placed at the right side of the dispatch node.
+	\noindent Waiting zones are placed (when possible) a few units below the lowest point on the map (this is often a dispatch node). If such a placement falls outside the map boundaries, the waiting node is placed at the right side of the dispatch node (see \autoref{fig:graph}).
 	
 	\subsubsection{Crossing}
 	
@@ -196,24 +177,24 @@ right=1.5cm
 	
 	Extra crossings are placed at the left, right and top edges of the map, to allow our path determination algorithm to create multiple feasible routes.
 	
-	The spacing and gap parameters are crucial to prevent/reduce collisions, this will be explained further.
+	The spacing and gap parameters are crucial to prevent/reduce collisions as well as improve runtimes, this will be explained later on.
 	
 	\subsection{Shortest Path Algorithm \& Collision Prevention}
 	\label{subsec:spa}
 	
-	The algorithm is based on Dijkstra's Shortest Path Algorithm as described in \cite{algorithm-book}, which determines the path a carrier has to take. During calculation of this path we assume no obstruction from any other carrier.
+	The algorithm is based on Dijkstra's Shortest Path Algorithm as described in \cite{algorithm-book}, which determines the path a carrier has to take. During the calculation of a path we assume no obstruction from any other carrier.
 	
 	Whenever a carrier is unable to move to the next node --- because it is locked by another carrier --- it has two options. Either it can wait a few time units, or it can calculate an alternate path to its destination (chosen randomly).
 	
-	To calculate an alternate path a graph is constructed where all edges of locked nodes have a near infinite weight. Then calculate a new path to the destination and add it to the carriers' objective if the path is feasible.
+	To calculate an alternate path a graph is constructed where all edges of locked nodes have a near infinite weight. Then a new path is calculated and only added to the carriers' objective if the path is feasible.
 	
 	If the path is infeasible, an alternate path is constructed again, but this time to a feasible waiting zone instead, and from that waiting zone an \texttt{unrestricted} path to its destination needs to be determined and appended.
 
 	In order to tackle collisions an object of the \texttt{Bubble Manager} is created.
 	
-	This object creates bubbles and lockable dispatch zones. A bubble is a collection of nodes that fall in a certain range of a \texttt{parent} node. A lockable dispatch zone is a collection of nodes that can be locked so that at most one carrier is present.
+	This object creates bubbles and lockable dispatch zones. A bubble is a collection of nodes that fall in a certain range of a \texttt{parent} node. A lockable dispatch zone is a collection of nodes that can be locked so that at most one carrier is present in a dispatch zone.
 	
-	At the start of the program each carrier creates a lock on the bubble where it is currently standing on. A carrier also locks the bubble/lockable dispatch zone where it will travel to next. Each carrier can lock at most two bubbles, and keeps a lock onto the dispatch zone until it has left (that way a crane has enough time to pick up the container without disruption).
+	At the start of the program each carrier creates a lock on the bubble where it's currently standing on. A carrier also locks the bubble/lockable dispatch zone where it will travel to next. Each carrier can lock at most two bubbles, and keeps a lock onto the dispatch zone until it has left (that way a crane has enough time to pick up the container without disruption).
 	
 	% Explain how multiple carriers can receive an assignment
 	\section{Assignment Coordination} 
@@ -229,33 +210,33 @@ right=1.5cm
 		\item Wait
 	\end{itemize}
 	
-	\noindent A \texttt{load} operation is split up into three pieces: \texttt{DriveAndPickUp}, \texttt{DriveAndDropOff} and \texttt{VisitWaitingZone}, this last sub-operation is not mandatory in all cases. If this last sub-operation is absent, this carrier may receive an \texttt{unload} operation next which is structured as: \texttt{DriveAndPickUp} and \texttt{DriveAndDropOff}, but when this carrier is already positioned on top of the dispatch zone it might remove its previously placed container.
+	\noindent A \texttt{load} operation is split up into three pieces: \texttt{DriveAndPickUp}, \texttt{DriveAndDropOff} and \texttt{VisitWaitingZone}, this last sub-operation is not mandatory for all load operations. If this last sub-operation is absent, a carrier may in turn receive an \texttt{unload} operation which is structured as: \texttt{DriveAndPickUp} and \texttt{DriveAndDropOff}, but when this carrier is already positioned on top of the dispatch zone it might remove its previously placed container.
 	
-	The translation of storage and dispatch ids into node ids is done inside a graph translation class. It uses these node ids to create the sub-operations mentioned above. This class is a helper class for the demand pool class.
+	The translation of storage and dispatch ids into node ids is done inside a \texttt{graph translation} class. It uses these node ids to create the sub-operations mentioned above. This class is a helper class for the demand pool class.
 	
 	\subsection{Race Conditions}
 	
 	You might have noticed that when assigning an operation to a carrier, a race condition might occur in some cases. 
 	
-	For example: take two carriers x and y. Carrier x gets assigned an operation before carrier y does. Both have to pick up a container from the same dispatch zone, but carrier y arrives before carrier x does and this way picks up the container assigned to carrier x and vice versa.
+	For example: take two carriers x and y. Carrier x gets assigned an operation before carrier y does. Both have to pick up a container from the same dispatch zone, but carrier y arrives before carrier x and thus picks up the container assigned to carrier x and vice versa.
 	
-	A similar problem occurs when dropping off a container, for example: A carrier drops off a container meant for an upcoming shipment.
+	A similar problem occurs when dropping off a container, a carrier can drop off a container meant for an upcoming shipment.
 	
 	To prevent the first issue a \texttt{pending pickups} list is used that maintains an order in which containers have to be picked up.
 	
 	To prevent the shipment issue, a windowing method is used that keeps track of the highest and lowest currently assigned operations. This windowing method enforces sequencing by only allowing drop offs to occur when a carrier has the currently lowest operation, otherwise a carrier has to visit a waiting zone and wait.
 	
 	\section{Limitations}
-	This chapter lists some of the limitations in my current program.
+	This section lists some of the limitations in my current program.
 	
 	\subsection{Feasibility}
 	Feasibility is harder to ensure with increasing carriers for the same crane. This is also noticeable in \autoref{tab:results} where we can clearly see that the larger the instance (increase in carriers and map size) the longer it takes to solve this instance. Of course this could also be due to the size of the map, but based on the logs/output of the program it looks like more of a re-routing and collisions prevention issue.
 	
-	A rare but possible scenario could be that three carriers are stuck near a dispatch and waiting zone, where non of them can escape.
-	
-	% This phenomenon is called a \texttt{deadlock}. An example is shown in \autoref{fig:deadlock}.
-	
-	%\begin{figure}[htbp]
+%	A rare but possible scenario could be that three carriers are stuck near a dispatch and waiting zone, where non of them can escape.
+%	
+%	This phenomenon is called a \texttt{deadlock}. An example is shown in \autoref{fig:deadlock}.
+%	
+%	\begin{figure}[htbp]
 %		\centering
 %		\includegraphics[width=0.60\columnwidth]{media/deadlock2.jpg}
 %		\caption{Example of possible deadlock}
@@ -265,7 +246,7 @@ right=1.5cm
 	\subsection{Trade-Offs}
 	Increasing the bubble size may introduce infeasibilities and longer computation times, but may prevent collisions. While lower bubble sizes may reduce computation times and increase feasibility and collisions.
 	
-	\autoref{fig:bubbles} a shows that the longest point from the centre of the carrier (which is 4x8) is 4.47. Since this is the longest point for one carrier, and collisions should be avoided between pairs of carrier, our bubble size should be twice as large. Therefore a safe value for the bubble size is $\lceil 2 \cdot 4.47 \rceil = 9$.
+	\autoref{fig:bubbles} (a) shows that the longest point from the centre of the carrier (which is 4x8) is $\approx 4.47$. Since this is the longest point for one carrier, and collisions should be avoided between pairs of carrier, our bubble size should be twice as large. Therefore a safe value for the bubble size is $\lceil 2 \cdot 4.47 \rceil = 9$.
 	
 		
 	\begin{figure}[!htbp]
@@ -284,6 +265,9 @@ right=1.5cm
 			\node[above] at (0.5,1.3) {$2$};
 			\node[right] at (1,0.65) {$4$};
 			\node[below left] at (0.5,0.65) {$\approx 4.47$};
+			
+			\node[dot] at (1,0) {};
+			\node[below] at (1,0) {\footnotesize Carriers' center};
 			
 			% First bubble
 			\coordinate (A) at (2.7,0.65);
@@ -315,9 +299,9 @@ right=1.5cm
 		\label{fig:bubbles}
 	\end{figure}
 	
-	A bubble size of $9$ can impact performance, and to tackle this we could set a minimum spacing distance of $10$ between pairs of nodes. This would theoretically decrease node locking contention, since bubbles would contain less nodes (\autoref{fig:bubbles} b and c), a result on the performance can be seen in \autoref{fig:spacing-distance}.
+	A bubble size of $9$ can impact performance, and to tackle this we could set a minimum spacing distance of $10$ between pairs of nodes. This would theoretically decrease node locking contention, since bubbles would contain less nodes (\autoref{fig:bubbles} (b) and (c)), a result on the performance can be seen in \autoref{fig:spacing-distance}.
 	
-	Another explanation could be that the SPA solved quicker, because there are less nodes.
+	Another explanation for this speed-up could be that the SPA solveds quicker, because the graph is smaller.
 	
 	\begin{figure}[!htbp]
 		\centering
@@ -347,8 +331,14 @@ right=1.5cm
 				\end{axis}
 			\end{scope}
 		\end{tikzpicture}
-		\caption{Impact spacing distance on runtime. Max gap set to $6$}
+		\caption{Impact spacing distance on runtime}
 		\label{fig:spacing-distance}
+		
+		\vspace{2mm}
+		\begin{minipage}{\linewidth}
+			\footnotesize
+			\textit{Note.} Max gap is set to $6$
+		\end{minipage}
 	\end{figure}
 	
 	%Tests for smaller instances were skipped due to already fast run time speeds \autoref{fig:spacing-distance}.
@@ -363,6 +353,8 @@ right=1.5cm
 	Lastly, in the graph builder we set the gap and spacing distance to safe values to prevent crossings to be located too close to storage nodes. This is an important concern since carriers could try to turn in the vicinity of a storage node and collide with containers stacked there.
 	
 	\section{Results}
+	
+	Measurements taken in \autoref{tab:results} and \autoref{fig:spacing-distance} are averages (over 5 iterations). The program contains a certain randomness which also has effect on some features of this table.
 	
 	\begin{table}[!htbp]
 		\centering
@@ -395,13 +387,10 @@ right=1.5cm
 		\end{minipage}
 	\end{table}
 	
-	Measurements taken in \autoref{tab:results} and \autoref{fig:spacing-distance} averages (over 5 iterations). The program contains a certain randomness which also has effect on some features of this table.
-	
 	Since an increase in carriers introduces more waiting times and re-routings, the routes for larger instances are often in-efficient.
 	
-	Feasibility was ensured by lowering bubble sizes, this did in turn introduce more collisions for some instances. Nonetheless there should be a \texttt{sweet spot} somewhere in the parameter tuning, not only for bubble size but also for the gap and spacing distance discussed earlier.
+	Nonetheless, these instances can be solved relatively quick.
 	
-	\nocite{*}
 	\printbibliography
 	
 \end{document}
