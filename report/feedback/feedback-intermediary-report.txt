@@ -1,0 +1,19 @@
+Overall:
+
+The description is rather vague and not easy to follow if we had not had the meetings. There are a lot of forward references: you mention a new term, algorithm, strategy, … but don’t explain it until 1-2 pages later. This means that the reader has to go back and forth on the pages to understand what is going on. Ideally, you either (i) only mention a new term once it’s used or (ii) briefly explain what it does, and say that this is covered in section X.
+
+I feel like you could explain more clearly what the algorithm does and how your different components interact. From what I understood, you compute some operations for the carriers. To conduct them, you compute shortest paths. To be sure that the shortest paths are actually feasible with respect to collisions, you play them using some kind of internal simulator. It uses bubbles (among others) to prevent collisions. What is unclear for instance is when do you call Dijkstra. Is it after one operation has been done? Do you compute a set of paths from the beginning, run your own simulator, and then never compute updated paths again? Do you compute new paths every time a carrier needs to move because of the bubbles? For the next report, it would be better to have a description such as the one at the beginning of this paragraph, and explain more clearly the interactions and when each algorithm is called.
+
+The performance are rather okay. For the graph on Figure 3, I would expect a better analysis of this in the next report. The time can vary from 0.3 seconds to 100 seconds depending on the spacing distance. Why? Where comes the increase in computation time? You can for instance use a profiling tool, use it to analyze the runtime of your program with different spacing distances, and look where the difference comes from.
+
+Smaller comments:
+
+- Your section “strategy” actually begins by talking about the parsing of data. You should instead open by saying how you decide on the operations for the carriers, if you make them move at the same time, … This can be done in a concise way in a few sentences. Then the subsections can cover the needed details.
+- You mention class and objects, but you did your project in rust, which does not feature classes nor objects.
+- The introduction of the classes is too vague to understand what they do from a first reading. For instance, you say “this class contains lists of objects such as storages, dispatches, carriers and demands”. What are those? If you give the name of an “object”, you need to explain what it does for the reader. Storages for instance is mentioned only once and not clearly explained. If your explanation does not depend on it, consider removing it.
+- Same comment as above for “demand pools” on page 1. What are those? Not clear enough from the text. You only explain them on page 2, so it’s unclear for the reader up to that point what they are
+- The graph structure definition does not exactly match the figure. You say “unit” for the figure but “storage node” in I.1. Use a consistent naming
+- You don’t explain what are the values on the edges of the graph. What do they correspond to? Why certain edges have no value associated to them?
+- Another vague description “carriers’ objective”. What is an objective? I guess you refer to its sequence of planned actions, but it’s not 100% clear
+- Figure 3: cannot really distinguish the two curves. Use color and different kinds of markers (for instance "+" and “x” on matplotlib https://matplotlib.org/stable/api/markers_api.html )
+- “Could be that the SPA solved quicker”. What is SPA?
