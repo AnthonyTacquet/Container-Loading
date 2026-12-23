@@ -16,6 +16,8 @@ right=1.5cm
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{pgfplots} % also loads tikz and xcolor
+\usepackage{tikz}
+\usetikzlibrary{automata, positioning, arrows.meta, shapes.geometric}
 \usepackage[
 backend=biber,
 style=ieee,
@@ -178,24 +180,7 @@ maxnames=3
 	Extra crossings are placed at the left, right and top edges of the map, to allow our path determination algorithm to create multiple feasible routes.
 	
 	The spacing and gap parameters are crucial to prevent/reduce collisions as well as improve runtimes, this will be explained later on.
-	
-	\subsection{Shortest Path Algorithm \& Collision Prevention}
-	\label{subsec:spa}
-	
-	The algorithm is based on Dijkstra's Shortest Path Algorithm as described in \cite{algorithm-book}, which determines the path a carrier has to take. During the calculation of a path we assume no obstruction from any other carrier.
-	
-	Whenever a carrier is unable to move to the next node --- because it is locked by another carrier --- it has two options. Either it can wait a few time units, or it can calculate an alternate path to its destination (chosen randomly).
-	
-	To calculate an alternate path a graph is constructed where all edges of locked nodes have a near infinite weight. Then a new path is calculated and only added to the carriers' objective if the path is feasible.
-	
-	If the path is infeasible, an alternate path is constructed again, but this time to a feasible waiting zone instead, and from that waiting zone an \texttt{unrestricted} path to its destination needs to be determined and appended.
 
-	In order to tackle collisions an object of the \texttt{Bubble Manager} is created.
-	
-	This object creates bubbles and lockable dispatch zones. A bubble is a collection of nodes that fall in a certain range of a \texttt{parent} node. A lockable dispatch zone is a collection of nodes that can be locked so that at most one carrier is present in a dispatch zone.
-	
-	At the start of the program each carrier creates a lock on the bubble where it's currently standing on. A carrier also locks the bubble/lockable dispatch zone where it will travel to next. Each carrier can lock at most two bubbles, and keeps a lock onto the dispatch zone until it has left (that way a crane has enough time to pick up the container without disruption).
-	
 	% Explain how multiple carriers can receive an assignment
 	\section{Assignment Coordination} 
 	\label{subsec:assignment}
@@ -213,6 +198,37 @@ maxnames=3
 	\noindent A \texttt{load} operation is split up into three pieces: \texttt{DriveAndPickUp}, \texttt{DriveAndDropOff} and \texttt{VisitWaitingZone}, this last sub-operation is not mandatory for all load operations. If this last sub-operation is absent, a carrier may in turn receive an \texttt{unload} operation which is structured as: \texttt{DriveAndPickUp} and \texttt{DriveAndDropOff}, but when this carrier is already positioned on top of the dispatch zone it might remove its previously placed container.
 	
 	The translation of storage and dispatch ids into node ids is done inside a \texttt{graph translation} class. It uses these node ids to create the sub-operations mentioned above. This class is a helper class for the demand pool class.
+	
+	
+	\subsection{Shortest Path Algorithm (SPA) \& Collision Prevention}
+	\label{subsec:spa}
+	
+	The algorithm is based on Dijkstra's Shortest Path Algorithm as described in \cite{algorithm-book}, which determines the path a carrier has to take. During the calculation of a path we assume no obstruction from any other carrier.
+	
+	Whenever a carrier is unable to move to the next node --- because it is locked by another carrier --- it has two options. Either it can wait a few time units, or it can calculate an alternate path to its destination (chosen randomly).
+	
+	To calculate an alternate path a graph is constructed where all edges of locked nodes have a near infinite weight. Then a new path is calculated and only added to the carriers' objective if the path is feasible.
+	
+	If the path is infeasible, an alternate path is constructed again, but this time to a feasible waiting zone instead, and from that waiting zone an \texttt{unrestricted} path to its destination needs to be determined and appended.
+	
+	In order to tackle collisions an object of the \texttt{Bubble Manager} is created.
+	
+	This object creates bubbles and lockable dispatch zones. A bubble is a collection of nodes that fall in a certain range of a \texttt{parent} node. A lockable dispatch zone is a collection of nodes that can be locked so that at most one carrier is present in a dispatch zone.
+	
+	At the start of the program each carrier creates a lock on the bubble where it's currently standing on. A carrier also locks the bubble/lockable dispatch zone where it will travel to next. Each carrier can lock at most two bubbles, and keeps a lock onto the dispatch zone until it has left (that way a crane has enough time to pick up the container without disruption).
+	
+	
+	\begin{figure}[htbp]
+		\centering
+		\includegraphics[width=0.7\columnwidth]{media/tasks.png}
+		\caption{Carrier scheduling algorithm}
+		\label{fig:carrier}
+	\end{figure}
+	
+	\autoref{fig:carrier} shows the diagram on how carriers get assignments. Each carrier maintains a path that gives the carrier the next node it should traverse to or if empty requests new sub operation which gets translated into a path by the shortest path algorithm. The try rerouting step is performed with a 50/50 chance, and if it occurs it updates the carrier internal path, and assigns it to the closest feasible waiting zone and from there on to its original destination.
+	
+	All path that get calculate by dijkstra are stored in a map, where the key is the destination node and the value is the solved dijkstra map. This way we can save on computation time.
+	
 	
 	\subsection{Race Conditions}
 	
