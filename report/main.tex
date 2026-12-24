@@ -15,6 +15,8 @@ right=1.5cm
 \usepackage{enumitem}
 \usepackage{booktabs}
 \usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{soul} 
 \usepackage{pgfplots} % also loads tikz and xcolor
 \usepackage{tikz}
 \usetikzlibrary{automata, positioning, arrows.meta, shapes.geometric}
@@ -29,6 +31,10 @@ giveninits=true,
 maxnames=3
 ]{biblatex}
 \usepackage{hyperref}
+
+\newcommand{\todo}[1]{%
+	\textcolor{red}{TODO: \hl{#1}}%
+}
 
 \addbibresource{references.bib}
 \pgfplotsset{compat=1.18}
@@ -86,26 +92,38 @@ maxnames=3
 	]
 	
 	\section{Strategy}
-	The program starts out by reading in an instance input files and placing the data in an object-oriented structure. The \texttt{map} class contains all data in a similar structure as provided by the input files. This class contains lists of objects such as \texttt{storages}, \texttt{dispatches}, \texttt{carriers} and \texttt{demands}.
+	\label{sec:strategy}
 	
-	This \texttt{map} object is then used to create a graph. The operations in this \texttt{map} object are used to create so called \texttt{demand pools}.
+	At a high level, the program schedules the container moves of a fleet of carriers one step at a time. Each crane owns an ordered queue of operations --- its \emph{demand pool} --- that must be executed by the carriers assigned to that crane. Whenever a carrier has no remaining work, it asks its crane for the next operation, which is split into a sequence of sub-operations such as \emph{drive-and-pick-up}, \emph{drive-and-drop-off} and \emph{visit waiting zone} (\autoref{subsec:assignment}). Carriers do not move simultaneously: a priority queue always advances the carrier whose next action happens earliest, and that carrier moves exactly one step (a single node move, a turn, or a wait) before being rescheduled.
 	
-	For the creation of \texttt{tasks} --- which will eventually correspond to lines in the output file --- a class called \texttt{task manager} is implemented, this class coordinates the assignment of the carriers and the traversal of the carriers.
+	To decide how a carrier should move, the program computes a shortest path with Dijkstra's algorithm. Because these paths assume that no other carrier is in the way, a collision-prevention layer checks every step against the current locks and, when a move would be blocked, forces the carrier to wait or to re-route (both are covered in \autoref{subsec:spa}). The remainder of this section first describes the instance data, then the graph on which all paths are computed.
 	
-	The traversal of the carriers is also managed by a class called the \texttt{traversal} class, this class checks the orientation of a carrier and determines the distances to travel on a node-to-node basis. This class also uses a \texttt{shortest path algorithm} to determine routes.
+	\subsection{Instance Data}
+	\label{subsec:data}
+	
+	The program first reads an instance file and stores its contents in a \texttt{Map} struct that mirrors the input format. This struct holds four kinds of records, which are the building blocks of both the graph and the scheduling logic:
+	
+	\begin{itemize}[nosep]
+		\item \textbf{Storage section}: a $2\times4$ area where containers are stacked, at most two high. Each storage section becomes a \emph{storage node} in the graph.
+		\item \textbf{Dispatch zone}: a $4\times2$ area next to a crane where the crane picks up or drops off a container. A dispatch zone belongs to one crane and becomes a \emph{dispatch node} in the graph.
+		\item \textbf{Carrier}: a vehicle that transports a single container at a time between a storage section and a dispatch zone. Each carrier is permanently assigned to one crane.
+		\item \textbf{Demand}: one crane's workload: an ordered list of ships, where each ship lists the operations (loads and unloads) that the crane has to perform.
+	\end{itemize}
+	
+	From these records the program builds one \emph{demand pool} per crane. A demand pool is simply that crane's queue of operations, obtained by concatenating the operations of all its ships in order, and it is shared by every carrier assigned to the crane. When a carrier needs work, the pool hands it the next operation in the queue (\autoref{subsec:assignment}).
 	
 	\subsection{Graph Structure}
 	\label{subsec:graph}
 	
-	The graph has four main components:
+	The \texttt{Map} is then converted into an undirected graph on which the carriers navigate. It has four kinds of nodes:
 	\begin{itemize}[nosep]
-		\item Storage Node
-		\item Dispatch Node
-		\item Waiting Zone
-		\item Crossing 
+		\item Storage node (one per storage section),
+		\item Dispatch node (one per dispatch zone),
+		\item Waiting zone,
+		\item Crossing.
 	\end{itemize}
 	
-	\noindent Storage nodes are connected to each other in a columnar fashion and connect to nearby crossings. Crossings also connect dispatch zones and waiting zones (see \autoref{fig:graph}).
+	\noindent Storage nodes are connected in a column to the crossings above and below them, and crossings connect to dispatch nodes and waiting zones (see \autoref{fig:graph}). Two neighbouring nodes are joined by an edge whose label is its \emph{weight}: the distance a carrier travels when moving along that edge. Dijkstra's algorithm minimises the total weight, so these distances determine which routes are chosen. In \autoref{fig:graph} the weights are printed on the solid edges; the dashed edges linking a storage node to its crossing illustrate that there can be multiple crossings in between.
 	
 	\begin{figure}[!htbp]
 		\centering
@@ -145,16 +163,16 @@ maxnames=3
 				
 				% Legend entries
 				\node[unit, minimum size=5mm] at (0.25,-0.25) {};
-				\node[anchor=west, text=black] at (0.55,-0.25) {Unit};
+				\node[anchor=west, text=black] at (0.55,-0.25) {Storage node};
 				
 				\node[dispatch, minimum size=5mm] at (0.25,-0.75) {};
-				\node[anchor=west, text=black] at (0.55,-0.75) {Dispatch};
+				\node[anchor=west, text=black] at (0.55,-0.75) {Dispatch node};
 				
-				\node[wait, minimum size=5mm] at (3.25,-0.25) {};
-				\node[anchor=west, text=black] at (3.55,-0.25) {Waiting zone};
+				\node[wait, minimum size=5mm] at (4.6,-0.25) {};
+				\node[anchor=west, text=black] at (4.9,-0.25) {Waiting zone};
 				
-				\node[cross, minimum size=5mm] at (3.25,-0.75) {};
-				\node[anchor=west, text=black] at (3.55,-0.75) {Crossing};
+				\node[cross, minimum size=5mm] at (4.6,-0.75) {};
+				\node[anchor=west, text=black] at (4.9,-0.75) {Crossing};
 			\end{scope}
 			
 		\end{tikzpicture}
@@ -164,59 +182,48 @@ maxnames=3
 	
 	\subsubsection{Waiting Zone}
 	
-	The idea of waiting zones is to provide a location for a carrier where it can wait for:
+	The idea of waiting zones is to provide a location where a carrier can wait for:
 	\begin{itemize}[nosep]
 		\item another carrier to pick up or drop off a container in a dispatch zone;
-		\item another carriers to finish an operation;
+		\item providing a feasible stop during re-routing;
 		\item a crane to pick up a container from the dispatch zone.
 	\end{itemize}
 	
-	\noindent Waiting zones are placed (when possible) a few units below the lowest point on the map (this is often a dispatch node). If such a placement falls outside the map boundaries, the waiting node is placed at the right side of the dispatch node (see \autoref{fig:graph}).
+	\noindent Waiting zones are placed (when possible) a few units below the lowest point on the map (this is often a dispatch node). If such a placement would fall outside the map boundaries, the waiting zone is placed at the right side of the dispatch node instead (see \autoref{fig:graph}).
 	
 	\subsubsection{Crossing}
 	
-	Crossings between storage sections are placed according to a required \textbf{gap} and a \textbf{spacing distance}. This means that when a gap of more than a specified amount (in both x and y direction) occurs, crossings are placed between them where a minimal spacing is guaranteed.
+	Crossings between storage sections are placed according to two parameters: a \textbf{gap} and a \textbf{spacing distance}. Whenever two neighbouring nodes are separated by more than the gap, intermediate crossings are inserted between them at the given spacing distance, so that carriers always have a chain of nodes to travel along. Extra crossings are also placed at the left, right and top edges of the map, giving the shortest-path algorithm several feasible routes to choose from.
 	
-	Extra crossings are placed at the left, right and top edges of the map, to allow our path determination algorithm to create multiple feasible routes.
+	The gap and the spacing distance are important for both collision avoidance and runtime, their effect is analysed in \autoref{subsec:tradeoffs}.
 	
-	The spacing and gap parameters are crucial to prevent/reduce collisions as well as improve runtimes, this will be explained later on.
-
-	% Explain how multiple carriers can receive an assignment
-	\section{Assignment Coordination} 
+	\section{Assignment Coordination}
 	\label{subsec:assignment}
 	
-	A \texttt{demand pool} is created for each crane, all carriers supplicant to that crane access the same \texttt{demand pool}. A demand pool can create assignments.
-	
-	Assignments will always be given for those carriers who ask for it (until no more assignments can be provided). An assignment is a crane operation that is split up into sub-operations. These can be:
+	As described in \autoref{subsec:data}, each crane has a single \texttt{demand pool} holding its operations in order, shared by all carriers assigned to that crane. When a carrier finishes its current operation and has nothing left to do, it asks its crane's pool for the next one and receives an \emph{assignment}. As long as operations remain, a carrier always gets an assignment when it asks. An assignment is one crane operation split into the sub-operations that realise it:
 	\begin{itemize}[nosep]
-		\item Drive And Pick Up
-		\item Drive And Drop Off
-		\item Visit Waiting Zone
-		\item Wait
+		\item Drive And Pick Up,
+		\item Drive And Drop Off,
+		\item Visit Waiting Zone,
+		\item Wait.
 	\end{itemize}
 	
-	\noindent A \texttt{load} operation is split up into three pieces: \texttt{DriveAndPickUp}, \texttt{DriveAndDropOff} and \texttt{VisitWaitingZone}, this last sub-operation is not mandatory for all load operations. If this last sub-operation is absent, a carrier may in turn receive an \texttt{unload} operation which is structured as: \texttt{DriveAndPickUp} and \texttt{DriveAndDropOff}, but when this carrier is already positioned on top of the dispatch zone it might remove its previously placed container.
+	\noindent A \texttt{load} operation --- moving a container from its storage section to a dispatch zone so that the crane can load it onto a ship --- is split into \texttt{DriveAndPickUp}, \texttt{DriveAndDropOff} and a final \texttt{VisitWaitingZone}. This last sub-operation is not needed for every load. When it is absent, the carrier may immediately receive an \texttt{unload} operation --- moving a container from a dispatch zone to a storage section --- which consists of \texttt{DriveAndPickUp} followed by \texttt{DriveAndDropOff}. If the carrier is already standing on the dispatch zone, the unload may simply remove the container it just placed there.
 	
-	The translation of storage and dispatch ids into node ids is done inside a \texttt{graph translation} class. It uses these node ids to create the sub-operations mentioned above. This class is a helper class for the demand pool class.
+	The instance uses its own storage and dispatch ids, these are translated into graph node ids by the \texttt{GraphTranslation} struct, which the demand pool uses to turn an operation into the sub-operations above.
 	
-	
-	\subsection{Shortest Path Algorithm (SPA) \& Collision Prevention}
+	\subsection{Shortest Path Algorithm \& Collision Prevention}
 	\label{subsec:spa}
 	
-	The algorithm is based on Dijkstra's Shortest Path Algorithm as described in \cite{algorithm-book}, which determines the path a carrier has to take. During the calculation of a path we assume no obstruction from any other carrier.
+	The Shortest Path Algorithm (SPA) is Dijkstra's algorithm as described in \cite{algorithm-book}, and it is what determines the route a carrier follows. Two aspects matter for how it is used. First, Dijkstra is \emph{not} run once per move: the program caches a solved graph per destination node. The first time a carrier has to reach a destination, Dijkstra computes the shortest-path tree towards that destination --- assuming no other carrier is in the way --- and stores it, every later carrier heading to the same destination reuses that cached result and simply walks the tree node by node. Second, Dijkstra is run again during re-routing, as described below.
 	
-	Whenever a carrier is unable to move to the next node --- because it is locked by another carrier --- it has two options. Either it can wait a few time units, or it can calculate an alternate path to its destination (chosen randomly).
+	Because the cached paths ignore the other carriers, they are not always feasible. Each time a carrier takes a step, the collision-prevention layer checks whether the next node can be locked. If that node is already locked by another carrier, the carrier has two options (chosen randomly): it either waits a few time units, or it computes an alternate path to its destination. For the alternate path, a copy of the graph is made in which every edge touching a locked node is given a near-infinite weight, and Dijkstra is run on this copy. The new path is adopted only if its first step is an adjacent node that can be locked, i.e.\ only if it is actually feasible.
 	
-	To calculate an alternate path a graph is constructed where all edges of locked nodes have a near infinite weight. Then a new path is calculated and only added to the carriers' objective if the path is feasible.
+	If that re-routing is still infeasible, the carrier re-routes to a waiting zone instead: Dijkstra is run once on the blocked graph towards the closest free waiting zone, and once more on the unrestricted graph to continue from that waiting zone to the original destination.
 	
-	If the path is infeasible, an alternate path is constructed again, but this time to a feasible waiting zone instead, and from that waiting zone an \texttt{unrestricted} path to its destination needs to be determined and appended.
+	Collisions are prevented by the \texttt{Bubble Manager}. It creates two kinds of entities. A \emph{bubble} is a circular region around a \emph{parent} node: every node whose centre lies within a fixed radius of the parent belongs to its bubble, so locking a node also locks all nearby nodes and keeps two carriers from ever coming within collision distance of each other. A \emph{lockable dispatch zone} is a set of nodes that are locked together so that at most one carrier occupies a dispatch zone at a time.
 	
-	In order to tackle collisions an object of the \texttt{Bubble Manager} is created.
-	
-	This object creates bubbles and lockable dispatch zones. A bubble is a collection of nodes that fall in a certain range of a \texttt{parent} node. A lockable dispatch zone is a collection of nodes that can be locked so that at most one carrier is present in a dispatch zone.
-	
-	At the start of the program each carrier creates a lock on the bubble where it's currently standing on. A carrier also locks the bubble/lockable dispatch zone where it will travel to next. Each carrier can lock at most two bubbles, and keeps a lock onto the dispatch zone until it has left (that way a crane has enough time to pick up the container without disruption).
-	
+	At start-up each carrier locks the bubble it currently stands on, and also the bubble it will travel to next. Each carrier holds at most two bubbles at once, and keeps its lock on a dispatch zone until it has left it, giving the crane enough time to pick up the container without being disturbed.
 	
 	\begin{figure}[htbp]
 		\centering
@@ -225,28 +232,27 @@ maxnames=3
 		\label{fig:carrier}
 	\end{figure}
 	
-	\autoref{fig:carrier} shows the diagram on how carriers get assignments. Each carrier maintains a path that gives the carrier the next node it should traverse to or if empty requests new sub operation which gets translated into a path by the shortest path algorithm. The try rerouting step is performed with a 50/50 chance, and if it occurs it updates the carrier internal path, and assigns it to the closest feasible waiting zone and from there on to its original destination.
+	\autoref{fig:carrier} summarises the loop described above. A carrier either follows the next node of its planned path, or --- when the path is empty --- requests a new sub-operation, which is translated into a path by the shortest path algorithm. Re-routing is attempted with a 50/50 chance; when it happens, the carrier's path is replaced by a route to the closest feasible waiting zone and, from there, to its original destination.
 	
-	All path that get calculate by dijkstra are stored in a map, where the key is the destination node and the value is the solved dijkstra map. This way we can save on computation time.
-	
+	All solved Dijkstra trees are kept in a map keyed by the destination node, so that repeated trips to the same destination reuse earlier work and save computation time.
 	
 	\subsection{Race Conditions}
 	
-	You might have noticed that when assigning an operation to a carrier, a race condition might occur in some cases. 
+	When assigning an operation to a carrier, a race condition can occur in some cases.
 	
-	For example: take two carriers x and y. Carrier x gets assigned an operation before carrier y does. Both have to pick up a container from the same dispatch zone, but carrier y arrives before carrier x and thus picks up the container assigned to carrier x and vice versa.
+	For example, take two carriers $x$ and $y$. Carrier $x$ gets assigned an operation before carrier $y$ does. Both have to pick up a container from the same dispatch zone, but carrier $y$ arrives before carrier $x$ and thus picks up the container that was assigned to carrier $x$, and vice versa.
 	
-	A similar problem occurs when dropping off a container, a carrier can drop off a container meant for an upcoming shipment.
+	A similar problem occurs when dropping off a container: a carrier could drop off a container that is meant for an upcoming shipment.
 	
-	To prevent the first issue a \texttt{pending pickups} list is used that maintains an order in which containers have to be picked up.
+	To prevent the first issue, a \texttt{pending pickups} list is used that maintains the order in which containers have to be picked up.
 	
-	To prevent the shipment issue, a windowing method is used that keeps track of the highest and lowest currently assigned operations. This windowing method enforces sequencing by only allowing drop offs to occur when a carrier has the currently lowest operation, otherwise a carrier has to visit a waiting zone and wait.
+	To prevent the shipment issue, a windowing method is used that keeps track of the highest and lowest currently assigned operations. This windowing method enforces sequencing by only allowing drop-offs to occur when a carrier has the currently lowest operation; otherwise a carrier has to visit a waiting zone and wait.
 	
 	\section{Limitations}
-	This section lists some of the limitations in my current program.
+	This section lists some of the limitations of the current program.
 	
 	\subsection{Feasibility}
-	Feasibility is harder to ensure with increasing carriers for the same crane. This is also noticeable in \autoref{tab:results} where we can clearly see that the larger the instance (increase in carriers and map size) the longer it takes to solve this instance. Of course this could also be due to the size of the map, but based on the logs/output of the program it looks like more of a re-routing and collisions prevention issue.
+	Feasibility is harder to ensure as more carriers share the same crane. This is also noticeable in \autoref{tab:results}, where the larger the instance (an increase in carriers and map size), the longer it takes to solve. Of course this could also be due to the size of the map, but based on the logs/output of the program it looks more like a re-routing and collision-prevention issue.
 	
 %	A rare but possible scenario could be that three carriers are stuck near a dispatch and waiting zone, where non of them can escape.
 %	
@@ -260,14 +266,15 @@ maxnames=3
 %	\end{figure}
 	
 	\subsection{Trade-Offs}
-	Increasing the bubble size may introduce infeasibilities and longer computation times, but may prevent collisions. While lower bubble sizes may reduce computation times and increase feasibility and collisions.
+	\label{subsec:tradeoffs}
 	
-	\autoref{fig:bubbles} (a) shows that the longest point from the centre of the carrier (which is 4x8) is $\approx 4.47$. Since this is the longest point for one carrier, and collisions should be avoided between pairs of carrier, our bubble size should be twice as large. Therefore a safe value for the bubble size is $\lceil 2 \cdot 4.47 \rceil = 9$.
+	A larger bubble size prevents collisions but may introduce infeasibilities and longer computation times, whereas a smaller bubble reduces computation time and improves feasibility at the cost of more collisions.
 	
-		
+	\autoref{fig:bubbles} (a) shows that the farthest point from the centre of a $4\times8$ carrier lies at distance $\approx 4.47$. Since this is the farthest reach of a single carrier and collisions must be avoided between pairs of carriers, the bubble radius should be about twice this value. A safe bubble size is therefore $\lceil 2 \cdot 4.47 \rceil = 9$.
+	
 	\begin{figure}[!htbp]
 		\centering
-
+	
 		\begin{tikzpicture}[
 			thick,
 			dot/.style={circle, draw, minimum size=2.5mm, inner sep=0pt}
@@ -315,9 +322,9 @@ maxnames=3
 		\label{fig:bubbles}
 	\end{figure}
 	
-	A bubble size of $9$ can impact performance, and to tackle this we could set a minimum spacing distance of $10$ between pairs of nodes. This would theoretically decrease node locking contention, since bubbles would contain less nodes (\autoref{fig:bubbles} (b) and (c)), a result on the performance can be seen in \autoref{fig:spacing-distance}.
+	A bubble radius of $9$ is expensive, because locking a single node locks every node within that radius of it. This cost can be reduced by placing the nodes farther apart: with a larger spacing distance, fewer nodes fall inside any given bubble, so locking a node blocks fewer of its neighbours (\autoref{fig:bubbles} (b) and (c)). Once the spacing distance reaches the bubble radius, no other node falls inside a bubble at all, and the contention disappears almost entirely. The effect on runtime is shown in \autoref{fig:spacing-distance} (used gap of 6).
 	
-	Another explanation for this speed-up could be that the SPA solveds quicker, because the graph is smaller.
+	Two effects explain the shape of that curve. First, a larger spacing distance produces a smaller graph: fewer crossing nodes are inserted between storage sections, so Dijkstra's algorithm runs on fewer nodes and edges. Second --- and this is what causes the steep drop at small spacings --- tightly packed nodes make the bubbles overlap heavily, so a single lock blocks a large part of the graph. This triggers frequent re-routings and waits, and every re-routing runs an additional Dijkstra on a modified graph. The measurements drop from roughly $90$\,s at spacing $1$ to about $0.3$\,s at spacing $10$, and then flatten out once the spacing reaches the bubble radius.
 	
 	\begin{figure}[!htbp]
 		\centering
@@ -335,12 +342,12 @@ maxnames=3
 					tick label style={font=\tiny},
 					label style={font=\scriptsize},
 					]
-					\addplot[thick, mark=square*] coordinates {
+					\addplot[red, thick, mark=+] coordinates {
 						(1,88.4708) (2,9.1082) (3,3.5812) (4,1.5118) (5,0.9536) (6,0.7384) (7,0.4418) (8,0.5048) (9,0.4308) (10,0.3582) (11,0.2766)
 					};
 					\addlegendentry{Normal Basic 00}
 					
-					\addplot[dashed, mark=square] coordinates {
+					\addplot[blue, dashed, mark=x] coordinates {
 						(1,95.0444) (2,7.5896) (3,2.7006) (4,1.6158) (5,0.8196) (6,0.7506) (7,0.5146) (8,0.4068) (9,0.3730) (10,0.3056) (11,0.2772)
 					};
 					\addlegendentry{Normal Basic 01}
@@ -349,28 +356,26 @@ maxnames=3
 		\end{tikzpicture}
 		\caption{Impact spacing distance on runtime}
 		\label{fig:spacing-distance}
-		
-		\vspace{2mm}
-		\begin{minipage}{\linewidth}
-			\footnotesize
-			\textit{Note.} Max gap is set to $6$
-		\end{minipage}
 	\end{figure}
 	
-	%Tests for smaller instances were skipped due to already fast run time speeds \autoref{fig:spacing-distance}.
+	Tests for smaller instances were skipped due to already fast run time speeds \autoref{fig:spacing-distance}.
+	
+	\todo{Run profile tool and compare usage struct usage with 1 and 10 gap}
+	
+	%	Profiling a single run confirms where the time goes: roughly half of it is spent in Dijkstra's relaxation step, and within that step the single most expensive operation is the edge-weight lookup, which currently scans the entire edge list on every call rather than using a constant-time lookup. Because these costs grow with the number of nodes and edges, the graph size --- and therefore the spacing distance --- has an outsized effect on the total runtime.
 	
 	\subsection{Additional Limitations}
 	The program makes a few assumptions regarding the initial state and the graph structure.
 	
 	First, the program assumes that a carrier is located on a valid node at the start of the program, because this assumption was valid for all tested instances.
 	
-	Secondly, the collision prevention system cannot handle edges in a graph that cross each other without there being a crossing node between them. If such crossings occur, node locking would fail to work and collisions could occur.
+	Secondly, the collision-prevention system cannot handle edges in a graph that cross each other without a crossing node between them. If such crossings occur, node locking would fail to work and collisions could occur.
 	
-	Lastly, in the graph builder we set the gap and spacing distance to safe values to prevent crossings to be located too close to storage nodes. This is an important concern since carriers could try to turn in the vicinity of a storage node and collide with containers stacked there.
+	Lastly, in the graph builder we set the gap and spacing distance to safe values to prevent crossings from being located too close to storage nodes. This is an important concern, since carriers could try to turn in the vicinity of a storage node and collide with containers stacked there.
 	
 	\section{Results}
 	
-	Measurements taken in \autoref{tab:results} and \autoref{fig:spacing-distance} are averages (over 5 iterations). The program contains a certain randomness which also has effect on some features of this table.
+	Measurements taken in \autoref{tab:results} and \autoref{fig:spacing-distance} are averages (over 5 iterations). The program contains a certain randomness, which also has an effect on some features of this table.
 	
 	\begin{table}[!htbp]
 		\centering
@@ -405,9 +410,9 @@ maxnames=3
 		\end{minipage}
 	\end{table}
 	
-	Since an increase in carriers introduces more waiting times and re-routings, the routes for larger instances are often in-efficient.
+	Since an increase in carriers introduces more waiting times and re-routings, the routes for larger instances are often inefficient.
 	
-	Nonetheless, these instances can be solved relatively quick.
+	Nonetheless, these instances can be solved relatively quickly.
 	
 	\printbibliography
 	
