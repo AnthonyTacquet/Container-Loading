@@ -360,9 +360,47 @@ maxnames=3
 	
 	Tests for smaller instances were skipped due to already fast run time speeds \autoref{fig:spacing-distance}.
 	
-	\todo{Run profile tool and compare usage struct usage with 1 and 10 gap}
+	\autoref{tab:profiling} compares the runtime of a gap of 1 with that of a gap of 10. The total runtime increases from $0.248$\,s to $62.359$\,s, a factor of about $251$. The largest difference is in the search for blocked nodes, whose share rises from $46.8\%$ to $76.8\%$ and which is almost entirely called while searching for the closest waiting zone. The shortest path computation also takes $129$ times longer, but its share of the runtime drops from $42.7\%$ to $21.9\%$. A likely explanation is that a smaller gap inserts more crossing nodes, which enlarges both the graph and the number of nodes that have to be checked against the bubbles of other carriers.
 	
-	%	Profiling a single run confirms where the time goes: roughly half of it is spent in Dijkstra's relaxation step, and within that step the single most expensive operation is the edge-weight lookup, which currently scans the entire edge list on every call rather than using a constant-time lookup. Because these costs grow with the number of nodes and edges, the graph size --- and therefore the spacing distance --- has an outsized effect on the total runtime.
+	\todo{Explain why waiting zone takes this much time, waiting zone search only executed when either of the three points discussed before, and since two of them are static and independent of gap size, it is the re-routing that causes the search to explode}
+	
+	\begin{table}[!htbp]
+		\centering
+		\caption{Profiling of Normal Basic 00 for a gap of 1 and 10}
+		\label{tab:profiling}
+		\vspace{4pt}
+		\setlength{\tabcolsep}{3pt}
+		\begin{tabular}{@{}lrrrrr@{}}
+			\toprule
+			& \multicolumn{2}{c}{Gap 1} & \multicolumn{2}{c}{Gap 10} & \\
+			\cmidrule(lr){2-3} \cmidrule(lr){4-5}
+			Operation & s & \% & s & \% & Ratio \\
+			\midrule
+			Blocked node search   & 47.87 & 76.8 & 0.12 & 46.8 & 413 \\
+			\quad \emph{of which lock checks} & 26.91 & 43.2 & 0.03 & 12.5 & 868 \\
+			Waiting zone search   & 47.29 & 75.8 & 0.12 & 47.2 & 404 \\
+			Shortest path         & 13.65 & 21.9 & 0.11 & 42.7 & 129 \\
+			Edge weight lookup    & 13.46 & 21.6 & 0.10 & 38.3 & 142 \\
+			Node locking          &  5.30 &  8.5 & 0.03 & 13.7 & 156 \\
+			Collection operations & 33.59 & 53.9 & 0.05 & 20.2 & 672 \\
+			\midrule
+			Total runtime         & 62.36 &  -- & 0.25 &  -- & 251 \\
+			\bottomrule
+		\end{tabular}
+	\end{table}
+	
+	The rows in \autoref{tab:profiling} correspond to the following parts of the program:
+	
+	\begin{itemize}[nosep]
+		\item \textbf{Blocked node search:} \emph{blocked\_nodes\_for}, which determines the blocked nodes for a carrier. Part of this time is spent on lock checks, which test whether a node is locked by another carrier.
+		\item \textbf{Waiting zone search:} \emph{closest\_waiting\_node}.
+		\item \textbf{Shortest path:} \emph{Dijkstra::solve}.
+		\item \textbf{Edge weight lookup:} \emph{get\_weight}.
+		\item \textbf{Node locking:} \emph{try\_and\_lock\_next\_node}.
+		\item \textbf{Collection operations:} \emph{BTreeMap::get}, \emph{Iterator::any}, integer comparisons and freeing of temporary \emph{BTreeMap}s, with each sample counted only once.
+	\end{itemize}
+	
+	\noindent The ratio is the time for a gap of 1 divided by the time for a gap of 10. Since these methods call one another, the rows overlap and do not add up to the total runtime.
 	
 	\subsection{Additional Limitations}
 	The program makes a few assumptions regarding the initial state and the graph structure.
