@@ -15,6 +15,7 @@ right=1.5cm
 \usepackage{enumitem}
 \usepackage{booktabs}
 \usepackage{graphicx}
+\usepackage[export]{adjustbox}
 \usepackage{xcolor}
 \usepackage{soul} 
 \usepackage{pgfplots} % also loads tikz and xcolor
@@ -31,6 +32,9 @@ giveninits=true,
 maxnames=3
 ]{biblatex}
 \usepackage{hyperref}
+\usepackage{newtxtext,newtxmath}
+\usepackage[font=small,labelfont=bf,
+labelsep=period,skip=8pt]{caption}
 
 \newcommand{\todo}[1]{%
 	\textcolor{red}{TODO: \hl{#1}}%
@@ -42,18 +46,10 @@ maxnames=3
 \renewcommand{\thesection}{\Roman{section}}
 \renewcommand{\thesubsection}{\thesection.\arabic{subsection}}
 
-\setlength{\parskip}{2pt}
-\setlength{\parindent}{10pt}
-
-% --- Centered headings ---
-\titleformat{\section}
-{\normalfont\Large\bfseries\filcenter}{\thesection}{1em}{}
-\titleformat{\subsection}
-{\normalfont\large\bfseries\filcenter}{\thesubsection}{1em}{}
-
-\titlespacing*{\section}{0pt}{3.0ex}{0.5ex}
-\titlespacing*{\subsection}{0pt}{1.5ex}{0.5ex}
-\titlespacing*{\subsubsection}{0pt}{1.0ex}{0.5ex}
+\addto\extrasenglish{%
+	\def\subsectionautorefname{Section}%
+	\def\subsubsectionautorefname{Section}%
+}
 
 % --- Page style ---
 \pagestyle{fancy}
@@ -63,6 +59,10 @@ maxnames=3
 \fancyfoot[C]{Anthony Tacquet}
 \fancyfoot[R]{\thepage}
 \setlength{\headheight}{15pt}
+
+\title{Container Loading}
+\author{Anthony Tacquet}
+\date{December 2026}
 
 % --- Compact academic-style title block ---
 \makeatletter
@@ -80,9 +80,39 @@ maxnames=3
 }
 \makeatother
 
-\title{Container Loading}
-\author{Anthony Tacquet}
-\date{December 2026}
+% Columns and paragraphs
+\setlength{\columnsep}{20pt}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{3pt plus 1pt}
+\setlength{\emergencystretch}{1.5em}      % fewer lines sticking out
+\widowpenalty=10000
+\clubpenalty=10000
+\raggedbottom
+
+% Headings: left-aligned with clear hierarchy
+\titleformat{\section}
+{\normalfont\large\bfseries}{\thesection}{0.8em}{}
+[\vspace{2pt}\titlerule]
+\titleformat{\subsection}
+{\normalfont\normalsize\bfseries}{\thesubsection}{0.7em}{}
+\titleformat{\subsubsection}
+{\normalfont\normalsize\itshape}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{2.5ex plus .5ex}{1.2ex}
+\titlespacing*{\subsection}{0pt}{2ex plus .5ex}{0.8ex}
+\titlespacing*{\subsubsection}{0pt}{1.5ex plus .3ex}{0.5ex}
+
+% Lists, tables and floats
+\setlist{leftmargin=1.5em,topsep=4pt,itemsep=2pt}
+\renewcommand{\arraystretch}{1.15}
+\setlength{\textfloatsep}{14pt plus 2pt minus 2pt}
+\setlength{\floatsep}{12pt plus 2pt minus 2pt}
+\setlength{\intextsep}{12pt plus 2pt minus 2pt}
+
+% Links and page rules
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,
+	citecolor=blue!50!black,urlcolor=blue!50!black}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
 
 \begin{document}
 	\twocolumn[
@@ -181,6 +211,7 @@ maxnames=3
 	\end{figure}
 	
 	\subsubsection{Waiting Zone}
+	\label{sec:waiting-zone}
 	
 	The idea of waiting zones is to provide a location where a carrier can wait for:
 	\begin{itemize}[nosep]
@@ -250,20 +281,18 @@ maxnames=3
 	
 	\section{Limitations}
 	This section lists some of the limitations of the current program.
-	
+
 	\subsection{Feasibility}
-	Feasibility is harder to ensure as more carriers share the same crane. This is also noticeable in \autoref{tab:results}, where the larger the instance (an increase in carriers and map size), the longer it takes to solve. Of course this could also be due to the size of the map, but based on the logs/output of the program it looks more like a re-routing and collision-prevention issue.
+	Feasibility becomes harder to ensure as more carriers share the same crane. Although all instances in \autoref{tab:results} were solved, the runtime increases for larger instances, which have more carriers and larger maps. The map size plays a role, but the program logs suggest that re-routing and collision prevention are the main causes.
 	
-%	A rare but possible scenario could be that three carriers are stuck near a dispatch and waiting zone, where non of them can escape.
-%	
-%	This phenomenon is called a \texttt{deadlock}. An example is shown in \autoref{fig:deadlock}.
-%	
-%	\begin{figure}[htbp]
-%		\centering
-%		\includegraphics[width=0.60\columnwidth]{media/deadlock2.jpg}
-%		\caption{Example of possible deadlock}
-%		\label{fig:deadlock}
-%	\end{figure}
+	\begin{figure}[htbp]
+		\centering
+		\adjincludegraphics[width=0.70\columnwidth,trim={0 {.10\height} 0 {.1\height}},clip]{media/deadlock2.jpg}
+		\caption[Situation resembling a deadlock]{Three trams at a standstill in Schaarbeek, resembling a deadlock, although the cause was a blocked works vehicle further along~\cite{tram-deadlock}}
+		\label{fig:deadlock}
+	\end{figure}
+	
+	A rare but possible scenario is that three carriers get stuck near a dispatch zone and a waiting zone, and none of them can escape. Each carrier tries to re-route, either to its destination or along an unblocked path to a free waiting zone. If no such path exists for any of them, they all remain waiting indefinitely, which is known as a \emph{deadlock}. An example is shown in \autoref{fig:deadlock}. No deadlocks occurred in the solved instances.
 	
 	\subsection{Trade-Offs}
 	\label{subsec:tradeoffs}
@@ -362,13 +391,12 @@ maxnames=3
 	
 	\autoref{tab:profiling} compares the runtime of a gap of 1 with that of a gap of 10. The total runtime increases from $0.248$\,s to $62.359$\,s, a factor of about $251$. The largest difference is in the search for blocked nodes, whose share rises from $46.8\%$ to $76.8\%$ and which is almost entirely called while searching for the closest waiting zone. The shortest path computation also takes $129$ times longer, but its share of the runtime drops from $42.7\%$ to $21.9\%$. A likely explanation is that a smaller gap inserts more crossing nodes, which enlarges both the graph and the number of nodes that have to be checked against the bubbles of other carriers.
 	
-	\todo{Explain why waiting zone takes this much time, waiting zone search only executed when either of the three points discussed before, and since two of them are static and independent of gap size, it is the re-routing that causes the search to explode}
+	As discussed in \autoref{sec:waiting-zone}, waiting zones serve three purposes, one of which is providing a last resort when re-routing directly to the destination fails. In that case, the \emph{waiting zone search} looks for an unblocked path to a free waiting zone, for which the blocked nodes first have to be determined. A gap of 1 produces more nodes, so more bubbles and sub-nodes have to be checked for locks, which makes each search more expensive. The \emph{shortest path} computation also takes longer on this larger graph, although its share of the total runtime drops from $42.7\%$ to $21.9\%$. More frequent re-routing may contribute to both, but the profile does not show how often either is called.
 	
 	\begin{table}[!htbp]
 		\centering
 		\caption{Profiling of Normal Basic 00 for a gap of 1 and 10}
 		\label{tab:profiling}
-		\vspace{4pt}
 		\setlength{\tabcolsep}{3pt}
 		\begin{tabular}{@{}lrrrrr@{}}
 			\toprule
@@ -391,9 +419,9 @@ maxnames=3
 	
 	The rows in \autoref{tab:profiling} correspond to the following parts of the program:
 	
-	\begin{itemize}[nosep]
+	\begin{itemize}[itemsep=2pt]
 		\item \textbf{Blocked node search:} \emph{blocked\_nodes\_for}, which determines the blocked nodes for a carrier. Part of this time is spent on lock checks, which test whether a node is locked by another carrier.
-		\item \textbf{Waiting zone search:} \emph{closest\_waiting\_node}.
+		\item \textbf{Waiting zone search:} \emph{closest\_waiting\_node}, which looks for an unblocked path to a free waiting zone.
 		\item \textbf{Shortest path:} \emph{Dijkstra::solve}.
 		\item \textbf{Edge weight lookup:} \emph{get\_weight}.
 		\item \textbf{Node locking:} \emph{try\_and\_lock\_next\_node}.
@@ -451,6 +479,12 @@ maxnames=3
 	Since an increase in carriers introduces more waiting times and re-routings, the routes for larger instances are often inefficient.
 	
 	Nonetheless, these instances can be solved relatively quickly.
+	
+	\section{Use of AI}
+	
+	I did not use a large language model (LLM) to write the code or to come up with the ideas for this project. I did use one for help with Rust-specific problems, mainly issues with the borrow checker.
+	
+	My intermediate report had problems with clarity: I jumped to conclusions without fully explaining what I had done. For this report, I therefore used an LLM to help with sentence structure, layout and grammar.
 	
 	\printbibliography
 	
