@@ -1,0 +1,361 @@
+\documentclass[aspectratio=169,t,10pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\input{templates/kuleuven-template.tex}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+
+% ---------- shared drawing styles ----------
+\tikzset{
+  node4/.style={circle, draw=kuldark, line width=0.5pt, inner sep=0pt, minimum size=0.34cm},
+  storage/.style={node4, fill=kulblue!35},
+  dispatch/.style={node4, fill=kulorange!70},
+  wait/.style={node4, fill=kulteal},
+  cross/.style={node4, fill=kullight},
+  flow/.style={draw=kulblue, fill=kullight!60, rounded corners=2pt, align=center,
+               minimum height=0.6cm, inner sep=4pt},
+  decide/.style={diamond, aspect=2.4, draw=kulblue, fill=white, align=center, inner sep=1pt},
+  arr/.style={-{Stealth[length=2mm]}, draw=kulblue, line width=0.7pt},
+}
+
+\title{Container Loading}
+\author{Anthony Tacquet}
+\date{}
+
+\begin{document}
+
+% ---------- Title slide ----------
+\titlecanvas
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+\contentcanvas
+%
+%\begin{frame}{The problem}
+%  \begin{columns}[T,onlytextwidth]
+%    \begin{column}{0.56\textwidth}
+%      \begin{itemize}
+%        \item \textbf{Cranes} load and unload ships in a fixed order
+%        \item \textbf{Carriers} ($4{\times}8$) move one container at a time, each assigned to one crane
+%        \item \textbf{Storage sections} ($2{\times}4$): containers stacked at most two high
+%        \item \textbf{Dispatch zones} ($4{\times}2$): hand-over point between carrier and crane
+%        \item \textbf{Goal}: instructions per carrier that serve every ship, in order, without collisions
+%      \end{itemize}
+%      \vspace{4pt}
+%      Implemented in \textbf{Rust} --- chosen to learn the language.
+%    \end{column}
+%    \begin{column}{0.40\textwidth}
+%      \centering
+%      \begin{tikzpicture}[font=\scriptsize]
+%        \foreach \x in {0,0.7,1.4,2.1}
+%          \foreach \y in {2.0,3.1}
+%            \draw[kuldark, fill=kulblue!18] (\x,\y) rectangle (\x+0.4,\y+0.8);
+%        \node[above] at (1.25,3.95) {storage};
+%        \draw[kuldark, fill=kulorange!50] (1.0,0.55) rectangle (1.8,0.95);
+%        \node[right] at (1.85,0.75) {dispatch};
+%        \draw[kuldark, fill=kulteal!60] (2.7,1.3) rectangle (3.5,2.9);
+%        \node[below] at (3.1,1.3) {carrier};
+%        \draw[kuldark, line width=1.2pt] (0,0.15) -- (3.5,0.15);
+%        \node[below] at (1.75,0.1) {crane / quay};
+%      \end{tikzpicture}
+%    \end{column}
+%  \end{columns}
+%\end{frame}
+
+\begin{frame}{High-level overview}
+  \begin{enumerate}
+    \item Parse the instance into a \texttt{Map}
+    \item Build a navigation graph
+    \item Create one \emph{demand pool} per crane
+    \item Advance the carrier with the earliest time by \emph{one step}
+    \item Route with Dijkstra
+    \item Lock nodes to prevent collisions, wait or re-route when blocked
+    \item Write the instructions of every carrier to the solution file
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Graph construction}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \begin{itemize}
+        \item Undirected graph, edge weight = distance driven
+        \item \textbf{Crossings} fill distances larger than the \emph{gap}, placed every \emph{spacing distance}
+        \item Extra crossings left, right and above the storage area give alternative routes
+        \item \textbf{Waiting zones} below the map (or to the right if there is no room)
+	    \begin{itemize}
+			\item Visited during re-routing or while a dispatch zone is busy
+		\end{itemize}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\scriptsize, x=0.95cm, y=0.95cm]
+        \foreach \x in {0,1,3,4} \draw[black!40] (\x,0.9) -- (\x,4.3);
+        \foreach \y in {1.8,4.3} \draw[black!40] (0,\y) -- (4,\y);
+        \draw[black!40] (1,0.9) -- (3,0.9);
+        \foreach \x in {0,1,3,4} \foreach \y in {1.8,4.3} \node[cross] at (\x,\y) {};
+        \foreach \x in {0,4} \foreach \y in {2.65,3.5} \node[cross] at (\x,\y) {};
+        \foreach \x in {1,3} \foreach \y in {2.65,3.5} \node[storage] at (\x,\y) {};
+        \foreach \x in {0,1,3,4} \draw[black!40] (\x,0.9) -- (\x,0.1);
+        \draw[black!40] (0,0.9) -- (4,0.9);
+        \foreach \x in {0,1,3,4} {\node[cross] at (\x,0.9) {}; \node[wait] at (\x,0.1) {};}
+        \node[dispatch] at (2,0.9) {};
+        % legend
+        \node[storage] at (0,-0.55) {};  \node[right] at (0.15,-0.55) {storage};
+        \node[dispatch] at (2.3,-0.55) {}; \node[right] at (2.45,-0.55) {dispatch};
+        \node[cross] at (0,-1.0) {};    \node[right] at (0.15,-1.0) {crossing};
+        \node[wait] at (2.3,-1.0) {};   \node[right] at (2.45,-1.0) {waiting zone};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Demand pools \& assignments}
+  \begin{itemize}
+    \item \textbf{Demand pool}: the ordered operations of one crane, shared by all its carriers
+    \item A free carrier takes the next operation, split into \emph{sub-operations}
+    \item A new ship starts only when no earlier operation is still in progress
+  \end{itemize}
+
+  \vspace{10pt}
+  \begin{center}
+    \begin{tikzpicture}[font=\scriptsize, node distance=0.55cm]
+      \node[flow, minimum width=2.2cm] (l) {\textbf{load}\\storage $\to$ dispatch};
+      \node[flow, right=1.0cm of l] (l1) {DriveAndPickUp};
+      \node[flow, right=of l1] (l2) {DriveAndDropOff};
+      \node[flow, right=of l2] (l3) {VisitWaitingZone\\(when needed)};
+      \draw[arr] (l) -- (l1); \draw[arr] (l1) -- (l2); \draw[arr] (l2) -- (l3);
+
+      \node[flow, minimum width=2.2cm, below=0.8cm of l] (u) {\textbf{unload}\\dispatch $\to$ storage};
+      \node[flow, right=1.0cm of u] (u1) {DriveAndPickUp};
+      \node[flow, right=of u1] (u2) {DriveAndDropOff};
+      \draw[arr] (u) -- (u1); \draw[arr] (u1) -- (u2);
+    \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Scheduling \& routing}
+  \begin{itemize}
+    \item A \textbf{priority queue} on carrier time picks who acts next: one move (with turn) or one wait
+    \item \textbf{Dijkstra} solves from the destination (the tree is \emph{cached} and reused by every carrier)
+  \end{itemize}
+
+  \vspace{6pt}
+  \begin{center}
+    \begin{tikzpicture}[font=\scriptsize, node distance=0.7cm]
+      \node[flow] (q) {earliest carrier\\from the queue};
+      \node[flow, right=of q] (op) {current\\sub-operation};
+      \node[flow, right=of op] (p) {next node on\\shortest path};
+      \node[decide, right=of p] (f) {lock\\possible?};
+      \node[flow, right=of f] (m) {add move\\to tasks};
+      \draw[arr] (q) -- (op); \draw[arr] (op) -- (p); \draw[arr] (p) -- (f);
+      \draw[arr] (f) -- node[above]{yes} (m);
+      \node[flow, below=0.7cm of f] (r) {wait or re-route};
+      \draw[arr] (f) -- node[right]{no} (r);
+      % loop back
+      \draw[arr] (m.north) -- ++(0,0.65) -| (q.north);
+      \draw[arr] (r.west) -| (q.south);
+      \node[above] at (6.0,0.95) {reschedule the carrier at its new time};
+    \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Collision prevention: bubbles}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.56\textwidth}
+      \begin{itemize}
+        \item Farthest point of a $4{\times}8$ carrier: $\sqrt{2^2+4^2}\approx 4.47$
+        \item Two carriers need $2\cdot 4.47$, so the \textbf{bubble radius is 9}
+        \item Locking a node locks \emph{every node in its bubble}
+        \item A carrier locks its current and next node
+        \item \textbf{Dispatch zones} are locked as a whole: one carrier at a time, held until it has left
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \centering
+      \begin{tikzpicture}[font=\scriptsize, x=0.19cm, y=0.19cm]
+        \draw[kulblue, dashed, fill=kulblue!8] (0,0) circle (9);
+        \draw[kuldark, fill=kulteal!45] (-2,-4) rectangle (2,4);
+        \fill[kuldark] (0,0) circle (0.35);
+        \draw[kulred, line width=0.8pt] (0,0) -- (2,4) node[right]{4.47};
+        \draw[arr] (0,0) -- (-9,0) node[midway, below]{9};
+        \node at (0,-6.3) {bubble};
+      \end{tikzpicture}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{When a step is blocked}
+  \begin{itemize}
+    \item Re-routing uses a graph copy in which edges of blocked nodes get \emph{near-infinite} weight
+    \item Random choices let carriers that block each other behave differently
+  \end{itemize}
+
+  \vspace{6pt}
+  \begin{center}
+    \begin{tikzpicture}[font=\scriptsize, node distance=1.3cm]
+      \node[decide] (a) {coin\\flip};
+      \node[decide, right=of a] (b) {detour\\feasible?};
+      \node[decide, right=of b] (c) {coin\\flip};
+      \node[decide, right=of c] (d) {waiting zone\\reachable?};
+      \node[flow, below=1.1cm of a] (wa) {wait 50};
+      \node[flow, below=1.1cm of b] (db) {take detour};
+      \node[flow, below=1.1cm of c] (wc) {wait 50};
+      \node[flow, below=1.1cm of d] (z) {via waiting zone\\to destination};
+      \draw[arr] (a) -- node[above]{re-route} (b);
+      \draw[arr] (b) -- node[above]{no} (c);
+      \draw[arr] (c) -- node[above]{try} (d);
+      \draw[arr] (a) -- node[right]{wait} (wa);
+      \draw[arr] (b) -- node[right]{yes} (db);
+      \draw[arr] (c) -- node[right]{wait} (wc);
+      \draw[arr] (d) -- node[right]{yes} (z);
+      \draw[arr] (d.south west) -- node[above left, inner sep=1pt]{no} (wc.north east);
+    \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Keeping the order right}
+  \begin{itemize}
+    \item \textbf{Problem 1}: carrier $y$ arrives first at a dispatch zone and takes the container meant for carrier $x$
+    \begin{itemize}
+      \item \textbf{Pending pickups} list: pick-ups happen in assignment order
+    \end{itemize}
+    \item \textbf{Problem 2}: a drop-off overtakes an earlier operation
+    \begin{itemize}
+      \item \textbf{Operation window}: only the lowest active operation may finish, others go to a waiting zone
+    \end{itemize}
+  \end{itemize}
+
+  \vspace{10pt}
+  \begin{center}
+    \begin{tikzpicture}[font=\scriptsize]
+      \foreach \i/\t in {0/1,1/2,2/3,3/4,4/5,5/6,6/7,7/8}
+        \draw[kuldark] (\i*0.8,0) rectangle node{\t} ++(0.8,0.55);
+      \fill[kulblue!25] (1.6,0) rectangle (4.0,0.55);
+      \foreach \i/\t in {2/3,3/4,4/5}
+        \draw[kuldark] (\i*0.8,0) rectangle node{\t} ++(0.8,0.55);
+      \node[above] at (0.8,0.6) {done};
+      \node[above, text=kulblue] at (2.8,0.6) {active window};
+      \node[above] at (5.2,0.6) {waiting in pool};
+      \draw[arr] (2.0,-0.6) -- (2.0,-0.05);
+      \node[below] at (2.0,-0.6) {only 3 may finish};
+    \end{tikzpicture}
+  \end{center}
+\end{frame}
+
+\begin{frame}{Results}
+  \begin{center}
+    \scriptsize
+    \renewcommand{\arraystretch}{0.98}
+    \begin{tabular}{lrcr}
+      \toprule
+      Instance & Runtime (s) & Collisions & Makespan \\
+      \midrule
+      Toy              & 0.001 & 0 & 309 \\
+      Tiny Basic 00    & 0.002 & 0 & 606 \\
+      Tiny Basic 01    & 0.001 & 0 & 526 \\
+      Small Basic 00   & 0.008 & 0 & 1313 \\
+      Small Basic 01   & 0.008 & 0 & 1498 \\
+      Normal Basic 00  & 0.370 & 0 & 6009 \\
+      Normal Basic 01  & 0.293 & 0 & 5281 \\
+      Normal Medium 00 & 0.258 & 0 & 7527 \\
+      Normal Medium 01 & 0.255 & 0 & 7512 \\
+      Large Basic 00   & 2.517 & 0 & 10938 \\
+      Large Basic 01   & 3.453 & 0 & 11079 \\
+      \bottomrule
+    \end{tabular}
+
+    \vspace{3pt}
+    All instances feasible. Averages over 5 runs; gap 6, spacing distance 10, bubble radius 9.
+  \end{center}
+\end{frame}
+
+\begin{frame}{Effect of the spacing distance}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.60\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[width=8.2cm, height=5.6cm, ymode=log, grid=major,
+          xlabel={Spacing distance}, ylabel={Runtime (s)},
+          tick label style={font=\tiny}, label style={font=\scriptsize},
+          legend style={font=\tiny}]
+          \addplot[red, thick, mark=+] coordinates {
+            (1,88.4708) (2,9.1082) (3,3.5812) (4,1.5118) (5,0.9536) (6,0.7384) (7,0.4418) (8,0.5048) (9,0.4308) (10,0.3582) (11,0.2766)};
+          \addlegendentry{Normal Basic 00}
+          \addplot[blue, thick, dashed, mark=x] coordinates {
+            (1,95.0444) (2,7.5896) (3,2.7006) (4,1.6158) (5,0.8196) (6,0.7506) (7,0.5146) (8,0.4068) (9,0.3730) (10,0.3056) (11,0.2772)};
+          \addlegendentry{Normal Basic 01}
+        \end{axis}
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \begin{itemize}
+        \item From $\approx 90$\,s at spacing 1 to $\approx 0.3$\,s at spacing 10
+        \item Larger spacing $\Rightarrow$ \textbf{smaller graph}
+        \item Larger spacing $\Rightarrow$ \textbf{less bubble overlap}, so fewer waits and re-routings
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Profiling: where does the time go?}
+  \begin{center}
+    \scriptsize
+    Normal Basic 00
+    \vspace{3pt}
+
+    \begin{tabular}{lrrrrr}
+      \toprule
+      & \multicolumn{2}{c}{Gap 1} & \multicolumn{2}{c}{Gap 10} & \\
+      \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+      Operation & s & \% & s & \% & Ratio \\
+      \midrule
+      Blocked node search  & 47.87 & 76.8 & 0.12 & 46.8 & 413 \\
+      Waiting zone search  & 47.29 & 75.8 & 0.12 & 47.2 & 404 \\
+      Shortest path        & 13.65 & 21.9 & 0.11 & 42.7 & 129 \\
+      Node locking         &  5.30 &  8.5 & 0.03 & 13.7 & 156 \\
+      \midrule
+      Total runtime        & 62.36 &      & 0.25 &      & 251 \\
+      \bottomrule
+    \end{tabular}
+
+    \vspace{3pt}
+    Rows overlap because these functions call one another.
+  \end{center}
+  \begin{itemize}
+    \item The main cost is finding \textbf{blocked nodes}, almost entirely during the waiting zone search
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Limitations}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.60\textwidth}
+      \begin{itemize}
+        \item \textbf{Deadlock} is rare but possible: carriers near a dispatch and waiting zone block each other (none in the solved instances)
+        \item Large instances: many waits and detours, so routes are often inefficient
+        \item Carriers must start on a graph node
+        \item Edges may only cross at a crossing node
+        \item Gap and spacing must keep crossings away from storage nodes, to allow safe turns
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.36\textwidth}
+      \centering
+      \includegraphics[height=4.6cm]{media/deadlock}\\[2pt]
+      {\tiny Trams in Schaarbeek resembling a deadlock (the actual cause was a blocked works vehicle)\par}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Questions?}
+  \vspace{2cm}
+  \begin{center}
+    Thank you for listening, any questions?
+  \end{center}
+\end{frame}
+
+\end{document}

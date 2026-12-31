@@ -224,7 +224,7 @@ labelsep=period,skip=8pt]{caption}
 	
 	\subsubsection{Crossing}
 	
-	Crossings between storage sections are placed according to two parameters: a \textbf{gap} and a \textbf{spacing distance}. Whenever two neighbouring nodes are separated by more than the gap, intermediate crossings are inserted between them at the given spacing distance, so that carriers always have a chain of nodes to travel along. Extra crossings are also placed at the left, right and top edges of the map, giving the shortest-path algorithm several feasible routes to choose from.
+	Crossings between storage sections are placed according to two parameters: a \textbf{gap} and a \textbf{spacing distance (SD)}. Whenever two neighbouring nodes are separated by more than the gap, intermediate crossings are inserted between them at the given spacing distance, so that carriers always have a chain of nodes to travel along. Extra crossings are also placed at the left, right and top edges of the map, giving the shortest-path algorithm several feasible routes to choose from.
 	
 	The gap and the spacing distance are important for both collision avoidance and runtime, their effect is analysed in \autoref{subsec:tradeoffs}.
 	
@@ -248,9 +248,16 @@ labelsep=period,skip=8pt]{caption}
 	
 	The Shortest Path Algorithm (SPA) is Dijkstra's algorithm as described in \cite{algorithm-book}, and it is what determines the route a carrier follows. Two aspects matter for how it is used. First, Dijkstra is \emph{not} run once per move: the program caches a solved graph per destination node. The first time a carrier has to reach a destination, Dijkstra computes the shortest-path tree towards that destination --- assuming no other carrier is in the way --- and stores it, every later carrier heading to the same destination reuses that cached result and simply walks the tree node by node. Second, Dijkstra is run again during re-routing, as described below.
 	
-	Because the cached paths ignore the other carriers, they are not always feasible. Each time a carrier takes a step, the collision-prevention layer checks whether the next node can be locked. If that node is already locked by another carrier, the carrier has two options (chosen randomly): it either waits a few time units, or it computes an alternate path to its destination. For the alternate path, a copy of the graph is made in which every edge touching a locked node is given a near-infinite weight, and Dijkstra is run on this copy. The new path is adopted only if its first step is an adjacent node that can be locked, i.e.\ only if it is actually feasible.
+	Because the cached paths ignore the other carriers, they are not always feasible. Each time a carrier takes a step, the collision-prevention layer checks whether the next node can be locked.
 	
-	If that re-routing is still infeasible, the carrier re-routes to a waiting zone instead: Dijkstra is run once on the blocked graph towards the closest free waiting zone, and once more on the unrestricted graph to continue from that waiting zone to the original destination.
+	When blocked, the carrier randomly chooses to either wait a few time units
+	or re-route. Re-routing proceeds as follows:
+	\begin{enumerate}
+		\item Dijkstra is run on a copy of the graph in which every edge touching a locked node is given a near-infinite weight. A new route is adopted if its first node is adjacent to the current node
+		and can be locked. The remaining nodes are not checked in advance, but are locked one by one as the carrier advances.
+		\item Otherwise, the carrier may, again at random, re-route via a waiting zone: Dijkstra is run on the blocked graph towards the closest free waiting zone, and then on the unrestricted graph from that zone to the original destination.
+		\item If step 2 is not performed or also fails, the carrier waits.
+	\end{enumerate}
 	
 	Collisions are prevented by the \texttt{Bubble Manager}. It creates two kinds of entities. A \emph{bubble} is a circular region around a \emph{parent} node: every node whose centre lies within a fixed radius of the parent belongs to its bubble, so locking a node also locks all nearby nodes and keeps two carriers from ever coming within collision distance of each other. A \emph{lockable dispatch zone} is a set of nodes that are locked together so that at most one carrier occupies a dispatch zone at a time.
 	
@@ -263,7 +270,7 @@ labelsep=period,skip=8pt]{caption}
 		\label{fig:carrier}
 	\end{figure}
 	
-	\autoref{fig:carrier} summarises the loop described above. A carrier either follows the next node of its planned path, or --- when the path is empty --- requests a new sub-operation, which is translated into a path by the shortest path algorithm. Re-routing is attempted with a 50/50 chance; when it happens, the carrier's path is replaced by a route to the closest feasible waiting zone and, from there, to its original destination.
+	\autoref{fig:carrier} summarises this loop. A carrier follows the next node of its planned path or, when the path is empty, requests a new sub-operation, which is translated into a path by the shortest-path algorithm. For simplicity, the figure shows re-routing as a single step and omits the fallbacks described above.
 	
 	All solved Dijkstra trees are kept in a map keyed by the destination node, so that repeated trips to the same destination reuse earlier work and save computation time.
 	
@@ -351,7 +358,7 @@ labelsep=period,skip=8pt]{caption}
 		\label{fig:bubbles}
 	\end{figure}
 	
-	A bubble radius of $9$ is expensive, because locking a single node locks every node within that radius of it. This cost can be reduced by placing the nodes farther apart: with a larger spacing distance, fewer nodes fall inside any given bubble, so locking a node blocks fewer of its neighbours (\autoref{fig:bubbles} (b) and (c)). Once the spacing distance reaches the bubble radius, no other node falls inside a bubble at all, and the contention disappears almost entirely. The effect on runtime is shown in \autoref{fig:spacing-distance} (used gap of 6).
+	A bubble radius of $9$ is expensive, because locking a single node locks every node within that radius of it. This cost can be reduced by placing the nodes farther apart: with a larger spacing distance, fewer nodes fall inside any given bubble, so locking a node blocks fewer of its neighbours (\autoref{fig:bubbles} (b) and (c)). Bubbles still overlap, even at large spacing distances, because neighbouring storage columns are closer together than the bubble radius. The effect on runtime is shown in \autoref{fig:spacing-distance} (used gap of 6).
 	
 	Two effects explain the shape of that curve. First, a larger spacing distance produces a smaller graph: fewer crossing nodes are inserted between storage sections, so Dijkstra's algorithm runs on fewer nodes and edges. Second --- and this is what causes the steep drop at small spacings --- tightly packed nodes make the bubbles overlap heavily, so a single lock blocks a large part of the graph. This triggers frequent re-routings and waits, and every re-routing runs an additional Dijkstra on a modified graph. The measurements drop from roughly $90$\,s at spacing $1$ to about $0.3$\,s at spacing $10$, and then flatten out once the spacing reaches the bubble radius.
 	
@@ -389,9 +396,9 @@ labelsep=period,skip=8pt]{caption}
 	
 	Tests for smaller instances were skipped due to already fast run time speeds \autoref{fig:spacing-distance}.
 	
-	\autoref{tab:profiling} compares the runtime of a gap of 1 with that of a gap of 10. The total runtime increases from $0.248$\,s to $62.359$\,s, a factor of about $251$. The largest difference is in the search for blocked nodes, whose share rises from $46.8\%$ to $76.8\%$ and which is almost entirely called while searching for the closest waiting zone. The shortest path computation also takes $129$ times longer, but its share of the runtime drops from $42.7\%$ to $21.9\%$. A likely explanation is that a smaller gap inserts more crossing nodes, which enlarges both the graph and the number of nodes that have to be checked against the bubbles of other carriers.
+	\autoref{tab:profiling} compares the runtime of a spacing distance (SD) of 1 with that of 10. The total runtime increases from $0.248$\,s to $62.359$\,s, a factor of about $251$. The largest difference is in the search for blocked nodes, whose share rises from $46.8\%$ to $76.8\%$ and which is almost entirely called while searching for the closest waiting zone. The shortest path computation also takes $129$ times longer, but its share of the runtime drops from $42.7\%$ to $21.9\%$.
 	
-	As discussed in \autoref{sec:waiting-zone}, waiting zones serve three purposes, one of which is providing a last resort when re-routing directly to the destination fails. In that case, the \emph{waiting zone search} looks for an unblocked path to a free waiting zone, for which the blocked nodes first have to be determined. A gap of 1 produces more nodes, so more bubbles and sub-nodes have to be checked for locks, which makes each search more expensive. The \emph{shortest path} computation also takes longer on this larger graph, although its share of the total runtime drops from $42.7\%$ to $21.9\%$. More frequent re-routing may contribute to both, but the profile does not show how often either is called.
+	A likely explanation is that a smaller spacing distance inserts more crossing nodes, which enlarges the graph. This makes each \emph{shortest path} computation more expensive, and means that more bubbles and sub-nodes have to be checked for locks. The latter matters most in the \emph{waiting zone search}, the last resort when re-routing directly to the destination fails (see \autoref{subsec:spa}), since it first has to determine the blocked nodes. More frequent re-routing may also contribute, but the profile does not show how often either search is called.
 	
 	\begin{table}[!htbp]
 		\centering
@@ -400,7 +407,7 @@ labelsep=period,skip=8pt]{caption}
 		\setlength{\tabcolsep}{3pt}
 		\begin{tabular}{@{}lrrrrr@{}}
 			\toprule
-			& \multicolumn{2}{c}{Gap 1} & \multicolumn{2}{c}{Gap 10} & \\
+			& \multicolumn{2}{c}{SD of 1} & \multicolumn{2}{c}{SD of 10} & \\
 			\cmidrule(lr){2-3} \cmidrule(lr){4-5}
 			Operation & s & \% & s & \% & Ratio \\
 			\midrule
@@ -428,7 +435,7 @@ labelsep=period,skip=8pt]{caption}
 		\item \textbf{Collection operations:} \emph{BTreeMap::get}, \emph{Iterator::any}, integer comparisons and freeing of temporary \emph{BTreeMap}s, with each sample counted only once.
 	\end{itemize}
 	
-	\noindent The ratio is the time for a gap of 1 divided by the time for a gap of 10. Since these methods call one another, the rows overlap and do not add up to the total runtime.
+	\noindent The ratio is the time for a spacing distance of 1 divided by the time for a spacing distance of 10. Since these methods call one another, the rows overlap and do not add up to the total runtime.
 	
 	\subsection{Additional Limitations}
 	The program makes a few assumptions regarding the initial state and the graph structure.
@@ -459,8 +466,8 @@ labelsep=period,skip=8pt]{caption}
 			Small Basic 01 & 0.008 & Yes & 0 & 1498 \\
 			Normal Basic 00 & 0.370 & Yes & 0 & 6009 \\
 			Normal Basic 01 & 0.293 & Yes & 0 & 5281 \\
-			Normal Medium 00 & 0.2580 & Yes & 0 & 7527 \\
-			Normal Medium 01 & 0.2548 & Yes & 0 & 7512 \\
+			Normal Medium 00 & 0.258 & Yes & 0 & 7527 \\
+			Normal Medium 01 & 0.255 & Yes & 0 & 7512 \\
 			Large Basic 00 & 2.517 & Yes & 0 & 10938 \\
 			Large Basic 01 & 3.453 & Yes & 0 & 11079 \\
 			\bottomrule
